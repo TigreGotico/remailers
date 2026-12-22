@@ -1,114 +1,69 @@
 # Quickstart
 
-Get up and running with anonymous messaging in five minutes.
+<!-- agent-hint
+covers: install, identity, encryption, subjects
+source: remailers/keys.py, remailers/hsub.py, remailers/esub.py
+generated: false
+verify: python3 -c 'import re,sys,subprocess;t=open("docs/quickstart.md").read();p=re.findall("```python\n(.*?)```\n\n```text\n(.*?)```",t,re.S);sys.exit(not p or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=__import__("tempfile").mkdtemp()).stdout!=o for c,o in p))'
+see: identities.md, subjects.md
+-->
 
-## Generate a PGP identity
+All steps on this page run offline.
 
-Create a new key or load an existing one:
+## Install
+
+Use Python 3.9 to 3.12. On Python 3.13 and later, `import remailers` fails
+with `ModuleNotFoundError: No module named 'imghdr'`.
+
+```bash
+uv venv -p 3.12
+uv pip install --prerelease=allow remailers
+```
+
+## Make an identity, encrypt and decrypt
 
 ```python
 from remailers import Credentials
 
-# Creates a new key and saves it to my_key.asc
-creds = Credentials("my_key.asc", name="PythonicAnon")
-print(creds.pubkey)
+creds = Credentials("ghost.asc", name="ghost")   # makes the file, or loads it
+ciphertext = creds.encrypt("meet at noon")
 
-# Later, load the same key
-creds = Credentials("my_key.asc")
+print(creds.pubkey.splitlines()[0])
+print(ciphertext.splitlines()[0])
+print(creds.decrypt(ciphertext))
 ```
 
-The key is generated as RSA-4096 with AES-256 encryption. If the file exists, it is loaded; if not, a new key is generated and saved.
-
-## Hash a subject
-
-Hide the subject with a one-way hash (hSub):
-
-```python
-from remailers import create_hsub, match_hsub
-
-# Create an hSub
-hsub = create_hsub("meeting at noon")
-print(hsub)
-
-# Later, a recipient matching against the same subject will get True
-assert match_hsub(hsub, "meeting at noon")
-
-# A different subject won't match
-assert not match_hsub(hsub, "meeting at two")
+```text
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+-----BEGIN PGP MESSAGE-----
+meet at noon
 ```
 
-hSub uses SHA-256 with an 8-byte initialization vector. Only someone with the plaintext subject can match it.
+`ghost.asc` holds the private key. The library does not set a passphrase, and
+the file gets the permissions that your umask gives. Restrict them yourself,
+for example with `chmod 600 ghost.asc`.
 
-## Encrypt a subject (legacy)
-
-For interop with the Type-I remailer ecosystem, use eSub (Blowfish-based):
+## Mark a subject
 
 ```python
-from remailers import create_esub, match_esub
+from remailers import create_hsub, match_hsub, create_esub, match_esub
 
-# Both parties share a secret key
-key = "my-shared-secret"
+hsub = create_hsub("code word")
+esub = create_esub("code word", key="shared secret")
 
-# Create an eSub
-esub = create_esub("message code", key=key)
-print(esub)
-
-# Match it later
-assert match_esub("message code", key, esub)
-
-# Different key won't match
-assert not match_esub("message code", "wrong-key", esub)
+print(len(hsub), match_hsub(hsub, "code word"), match_hsub(hsub, "other"))
+print(len(esub), match_esub("code word", "shared secret", esub))
 ```
 
-eSub is maintained for historical compatibility; hSub is preferred for new code.
-
-## Post and retrieve anonymous messages
-
-Encrypt a message with PGP and post it to `alt.anonymous.messages`:
-
-```python
-from usenet import UsenetServer
-from remailers import Credentials, AnonBox, create_hsub
-
-# Generate a key
-creds = Credentials("anon.asc", name="PythonicAnon")
-hsub = create_hsub("secret rendezvous")
-ciphertext = creds.encrypt("Meet at the old mill")
-
-# Post to Usenet
-with UsenetServer("news.eternal-september.org") as server:
-    server.post(ciphertext, subject=hsub, group="alt.anonymous.messages")
-
-# Retrieve later
-inbox = AnonBox(creds, UsenetServer("news.eternal-september.org"))
-for article in inbox.retrieve_by_subject("secret rendezvous"):
-    print(article.text)
-```
-
-## Send email via Tor
-
-Send anonymous email through a Tor SOCKS proxy:
-
-```python
-from remailers.mail import send_tor_email
-
-# Requires a local Tor SOCKS5 proxy on 127.0.0.1:9050
-send_tor_email(
-    user="anon@mail.smtp2go.com",
-    pswd="app-password",
-    destinatary="recipient@example.org",
-    subject="Anonymous message",
-    contents="Message body"
-)
+```text
+48 True False
+48 True
 ```
 
 ## Next steps
 
-- Learn about [generating and managing PGP keys](identities.md).
-- Understand [hSub vs eSub subject hiding](subjects.md).
-- Post to `alt.anonymous.messages` with [AnonBox](anonbox.md).
-- Configure [Tor email delivery](tor-email.md).
-- See [security notes](security.md) on cryptography and threat model.
+To build a remailer message, see [remailer chains](using-the-network.md). To
+read `alt.anonymous.messages`, see [AnonBox](anonbox.md).
 
 ---
-[Home](index.md) · [Identities →](identities.md)
+[Home](index.md) · [Next →](identities.md)

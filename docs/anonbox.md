@@ -1,131 +1,75 @@
-# AnonBox: Anonymous Usenet Messaging
+# AnonBox
 
-Post and retrieve anonymous messages in `alt.anonymous.messages` with PGP
-encryption.
+<!-- agent-hint
+covers: AnonBox retrieve and retrieve_by_subject, posting with usenet
+source: remailers/aam.py
+generated: false
+verify: python3 -c 'import re,sys;t=open("docs/anonbox.md").read();b=re.findall("```python\n(.*?)```",t,re.S);[compile(c,"docs/anonbox.md","exec") for c in b];[exec(l) for c in b for l in re.findall("^(?:from [a-z_.]+ import [^(\n]+|import [a-z_., ]+)$",c,re.M)];sys.exit(not b)'
+see: subjects.md, security.md
+-->
 
-## Overview
+`AnonBox` reads `alt.anonymous.messages` and keeps the messages that your key
+decrypts. It has no post method. To post, use `usenet`.
 
-`AnonBox` encrypts messages with PGP, posts them to Usenet under a hashed or
-plain subject, and later retrieves messages addressed to you: decrypting them
-with your private key. It browses the group by article range (GROUP), which
-works on public servers even where `NEWNEWS` is disabled.
+The NNTP connection has no TLS and no proxy. The news server and the network
+see your IP address, what you read and what you post.
 
-## Servers
-
-Reading `alt.anonymous.messages` is anonymous on many servers (e.g.
-`news.neodome.net`). Posting needs a server that accepts anonymous posts.
-`paganini.bofh.team` and `news.tcpreset.net` do (no account) and carry the
-group. See [servers](../../usenet/docs/servers.md) and `usenet.probe`.
-
-## Basic usage
+## Retrieve
 
 ```python
 from usenet import UsenetServer
 from remailers import Credentials, AnonBox
 
-creds = Credentials("anon.asc", name="PythonicAnon")
-inbox = AnonBox(creds, UsenetServer("news.neodome.net"))
+creds = Credentials("ghost.asc")
+inbox = AnonBox(creds, UsenetServer("news.example.org"))
 
-# Pull the latest messages and keep the ones encrypted to us
 for article in inbox.retrieve(limit=50):
-    print(article.text)   # already decrypted
+    print(article.text)                    # decrypted
 ```
 
-## Posting a message
+`retrieve(limit=50)` reads the latest `limit` articles of the group, so it does
+not need `NEWNEWS`. It returns the articles that contain a PGP message that
+your key decrypts. On these articles, read `text` only. `subject`, `author` and
+`date` raise `AttributeError`, because the connection is closed.
 
-Encrypt and post under an hSub:
+## Retrieve by subject
+
+```python
+from usenet import UsenetServer
+from remailers import Credentials, AnonBox
+
+inbox = AnonBox(Credentials("ghost.asc"), UsenetServer("news.example.org"),
+                esub_key="shared secret")
+for article in inbox.retrieve_by_subject("code word", limit=200):
+    print(article.subject, article.text)
+```
+
+A subject matches when it is equal to the text, when it is an hSub of the text,
+or, with `esub_key`, when it is an eSub of the text. `hsubs=False` and
+`esubs=False` turn a test off.
+
+With `esub_key` set, one article with a 48-character subject that is not hex
+makes the whole call raise `ValueError`. Any person can post such an article.
+Use `esubs=False` to prevent this.
+
+## Post
 
 ```python
 from usenet import UsenetServer
 from remailers import Credentials, create_hsub
 
-creds = Credentials("anon.asc")
-hsub = create_hsub("secret meeting")
-ciphertext = creds.encrypt("Meet at the old mill at 3 PM")
+recipient_pubkey = open("bob.pub.asc").read()
+creds = Credentials("ghost.asc")
 
-with UsenetServer("paganini.bofh.team") as server:
-    print(server.post(ciphertext, hsub, "alt.anonymous.messages"))
+ciphertext = creds.encrypt("meet at noon", key=recipient_pubkey)
+with UsenetServer("news.example.org") as server:
+    server.post(ciphertext, create_hsub("code word"), "alt.anonymous.messages")
 ```
 
-## Retrieving messages
-
-### By subject
-
-```python
-inbox = AnonBox(creds, UsenetServer("news.neodome.net"))
-
-articles = inbox.retrieve_by_subject(
-    "secret meeting",
-    limit=200,    # how many recent messages to scan
-    hsubs=True,   # match hashed subjects
-    esubs=False,  # match encrypted subjects (needs esub_key)
-)
-for article in articles:
-    print(article.author, article.date)
-    print(article.text)   # decrypted
-```
-
-Parameters:
-- `subject` - the plaintext subject to match
-- `limit` - number of recent messages to scan (default 200)
-- `hsubs=True` - match hashed subjects (hSub)
-- `esubs=True` - match encrypted subjects (eSub, requires `esub_key`)
-
-### All messages
-
-```python
-articles = inbox.retrieve(limit=50)
-```
-
-Only messages containing `BEGIN PGP MESSAGE` that decrypt with your key are
-returned; everything else is skipped.
-
-### With eSub
-
-```python
-inbox = AnonBox(creds, server, esub_key="shared-secret")
-articles = inbox.retrieve_by_subject("message code", esubs=True, hsubs=False)
-```
-
-Subject matching is tried in order:
-1. exact plaintext match (`subject == article.subject`)
-2. hSub match (if `hsubs=True`)
-3. eSub match (if `esubs=True` and `esub_key` is set)
-
-## Group
-
-`AnonBox` always uses `alt.anonymous.messages`:
-
-```python
-print(AnonBox.GROUP)   # 'alt.anonymous.messages'
-```
-
-## Notes
-
-- Messages that fail PGP decryption (not for your key, not a PGP message,
-  corrupted) are silently skipped.
-- `AnonBox` and `UsenetServer` are not thread-safe. Use one instance per thread.
-- A larger `limit` scans further back but costs one head+body fetch per message.
-
-## Example workflow
-
-```python
-from usenet import UsenetServer
-from remailers import Credentials, AnonBox, create_hsub
-
-creds = Credentials("anon.asc", name="SecretAgent")
-
-# Send
-hsub = create_hsub("rendezvous-alpha")
-ciphertext = creds.encrypt("Call me at the usual place")
-with UsenetServer("paganini.bofh.team") as srv:
-    srv.post(ciphertext, hsub, "alt.anonymous.messages")
-
-# Check for replies under the same code word
-inbox = AnonBox(creds, UsenetServer("news.neodome.net"))
-for article in inbox.retrieve_by_subject("rendezvous-alpha", limit=200):
-    print(article.date, article.text)
-```
+`post` sets `From` to `Anonymous User <anonymous@example.com>` when you give no
+sender. The server can add its own headers. Whether a server accepts a post
+without an account is its own policy. See the
+[`usenet` server page](https://github.com/TigreGotico/usenet/blob/dev/docs/servers.md).
 
 ---
-[← Subjects](subjects.md) · [Home](index.md) · [Tor Email →](tor-email.md)
+[← Subjects](subjects.md) · [Home](index.md) · [Next →](remailer-networks.md)

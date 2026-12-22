@@ -1,199 +1,80 @@
-# Tor Email Delivery
+# Email and Tor
 
-Send anonymous email through a Tor SOCKS proxy.
+<!-- agent-hint
+covers: send_email, send_tor_email, TorSMTP, SocksSMTP, build_message
+source: remailers/mail.py
+generated: false
+verify: python3 -c 'import re,sys,subprocess;t=open("docs/tor-email.md").read();p=re.findall("```python\n(.*?)```\n\n```text\n(.*?)```",t,re.S);sys.exit(not p or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=__import__("tempfile").mkdtemp()).stdout!=o for c,o in p))'
+see: security.md
+-->
 
-## Overview
+## Which function uses TLS
 
-`remailers.mail` provides SMTP/TLS over a SOCKS5 proxy, commonly used to tunnel email through Tor for anonymity.
+| Function or class | Transport |
+| :--- | :--- |
+| `send_email(..., ssl=True)` | TLS from the start (`SMTP_SSL`), default port 465 |
+| `send_email(..., ssl=False)` | plain SMTP, no `STARTTLS` |
+| `send_tor_email` | plain SMTP through Tor, no `STARTTLS`, default port 465 |
+| `TorSMTP`, `SocksSMTP` | plain SMTP unless you call `starttls()` |
 
-## Requirements
+`send_tor_email` sends your login, your password and the message without TLS
+from the Tor exit node to the mail server. The exit node can read them. Its
+default port, 465, expects TLS from the start, so a server that follows this
+convention does not complete the connection.
 
-- A running Tor daemon with SOCKS5 listening on localhost (default `127.0.0.1:9050`)
-- An SMTP server that accepts relay (many free services available)
-- PGP encryption is applied separately (remailers provides PGP, not automatic email encryption)
+The SMTP greeting (`EHLO`) holds the host name of your computer, or its
+address. This goes through Tor to the server and identifies the computer. A
+login also identifies your account.
 
-## Setup
-
-Start a Tor daemon locally:
-
-```bash
-# Linux / macOS
-tor
-
-# Or as a service
-sudo systemctl start tor
-
-# Check it's running
-curl --socks5 127.0.0.1:9050 https://check.torproject.org
-```
-
-## send_tor_email
-
-Send a message through Tor:
-
-```python
-from remailers.mail import send_tor_email
-
-send_tor_email(
-    user="anon@mail.smtp2go.com",
-    pswd="app-password",
-    destinatary="recipient@example.org",
-    subject="Anonymous message",
-    contents="Message body"
-)
-```
-
-Parameters:
-- `user` - SMTP sender address (must match your SMTP account)
-- `pswd` - SMTP password or app-specific password
-- `destinatary` - recipient email address
-- `subject` - email subject
-- `contents` - email body
-- `host` - SMTP server (default `mail.smtp2go.com`)
-- `port` - SMTP port (default 465 for TLS)
-- `tor_port` - Tor SOCKS port (default 9050)
-
-## TorSMTP class
-
-The underlying `TorSMTP` class extends `SMTP_SSL` with Tor tunneling:
-
-```python
-from remailers.mail import TorSMTP
-
-with TorSMTP(host="mail.smtp2go.com", port=465, tor_port=9050) as server:
-    server.login(user, password)
-    server.sendmail(sender, [recipient], message_text)
-```
-
-## SocksSMTP class
-
-Lower-level SOCKS5 SMTP support:
-
-```python
-from remailers.mail import SocksSMTP
-import socks
-
-smtp = SocksSMTP(
-    host="mail.smtp2go.com",
-    port=465,
-    proxy_type=socks.SOCKS5,
-    proxy_addr="127.0.0.1",
-    proxy_port=9050
-)
-smtp.login(user, password)
-# ... send messages
-smtp.quit()
-```
-
-## build_message helper
-
-Construct an RFC-822 email manually:
+## build_message
 
 ```python
 from remailers.mail import build_message
 
-message = build_message(
-    sent_from="anon@mail.smtp2go.com",
-    to=["recipient@example.org"],
-    subject="Subject",
-    body="Message body"
-)
-print(message)
+print(repr(build_message("a@example.org", ["b@example.org"], "hi", "body")))
 ```
 
-Returns an RFC-822 formatted string (with `\r\n` line endings).
+```text
+'From: a@example.org\r\nTo: b@example.org\r\nSubject: hi\r\n\r\nbody\r\n'
+```
 
-## send_email (non-Tor)
+It does not remove line breaks from the arguments. A subject that holds a line
+break adds headers. Do not pass untrusted text as an address or a subject.
 
-For regular (non-anonymous) SMTP:
+## Send through Tor with STARTTLS
+
+To use Tor with TLS, use `TorSMTP` with a server that offers `STARTTLS`, and
+set the `EHLO` name yourself. This needs a Tor SOCKS port on `127.0.0.1:9050`.
 
 ```python
-from remailers.mail import send_email
+import ssl
+from remailers.mail import TorSMTP, build_message
 
-send_email(
-    user="sender@example.org",
-    pswd="password",
-    destinatary="recipient@example.org",
-    subject="Subject",
-    contents="Body",
-    host="smtp.gmail.com",
-    port=465,
-    ssl=True
-)
+smtp = TorSMTP("smtp.example.org", port=587, tor_port=9050)
+smtp.local_hostname = "localhost"
+smtp.starttls(context=ssl.create_default_context())
+smtp.login("account@example.org", "password")
+smtp.sendmail("account@example.org", ["bob@example.org"],
+              build_message("account@example.org", ["bob@example.org"],
+                            "subject", "body"))
+smtp.quit()
 ```
 
-## SMTP services that work well
+The constructor connects, so it fails when Tor does not run. Host names are
+resolved through the proxy.
 
-Services accepting anonymous/temporary accounts via Tor:
-- `mail.smtp2go.com` - requires account signup, free tier available
-- `mx.protonmail.com` - ProtonMail's relay (requires ProtonMail account)
-- Self-hosted mail servers (if you control one)
+## Signatures of the functions
 
-> Note: Many free services are blocked or rate-limited for Tor. SMTP2GO is reliable for low-volume anonymous mail.
-
-## PGP + Tor email
-
-Combine PGP encryption with Tor email for full anonymity:
-
-```python
-from remailers import Credentials
-from remailers.mail import send_tor_email
-
-# Generate a throwaway PGP key
-creds = Credentials("anon.asc", name="Whisper")
-recipient_pubkey = """..."""  # recipient's public key
-
-# Encrypt the message
-plaintext = "Secret message"
-ciphertext = creds.encrypt(plaintext, key=recipient_pubkey)
-
-# Send via Tor
-send_tor_email(
-    user="anon@mail.smtp2go.com",
-    pswd="app-password",
-    destinatary="recipient@example.org",
-    subject="Encrypted message",
-    contents=ciphertext
-)
+```text
+send_email(user, pswd, destinatary, subject, contents,
+           host="mail.smtp2go.com", port=465, ssl=True)
+send_tor_email(user, pswd, destinatary, subject, contents,
+               host="mail.smtp2go.com", port=465)
+TorSMTP(host, port=25, timeout, source_address, socket_options, tor_port=9050)
 ```
 
-The recipient decrypts with their private key locally.
-
-## Error handling
-
-Common errors:
-
-| Error | Reason | Fix |
-| --- | --- | --- |
-| `Connection refused` on 127.0.0.1:9050 | Tor not running | Start Tor daemon |
-| `Authentication failed` | Bad SMTP credentials | Verify username/password |
-| `SMTPServerDisconnected` | Server rejected SMTP over Tor | Try a different SMTP service |
-| `Temporary failure in name resolution` | Tor SOCKS lookup failed | Ensure `tor_port=9050` matches your Tor config |
-
-## Tor configuration
-
-By default, Tor listens on `127.0.0.1:9050`. To change:
-
-Edit `~/.config/tor/torrc` (or `/etc/tor/torrc`):
-
-```
-SocksPort 127.0.0.1:9050
-```
-
-Then restart Tor:
-
-```bash
-sudo systemctl restart tor
-# or
-pkill -9 tor && tor
-```
-
-## Privacy notes
-
-- Email headers (From, To, Subject if not encrypted) are visible to the SMTP server
-- PGP-encrypt the subject and body separately if needed
-- Tor prevents IP-based tracking. Timing-based analysis is still possible
-- The SMTP server logs your plaintext message. Use end-to-end encryption
+`send_tor_email` has no `tor_port` argument. `mail2news` raises
+`NotImplementedError`.
 
 ---
-[← AnonBox](anonbox.md) · [Home](index.md) · [ZAX Nym Servers →](zax-nyms.md)
+[← Remailer chains](using-the-network.md) · [Home](index.md) · [Next →](zax-nyms.md)

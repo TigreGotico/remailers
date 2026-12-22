@@ -1,170 +1,67 @@
-# Managing Identities (PGP Keys)
+# Identities
 
-## Credentials class
+<!-- agent-hint
+covers: Credentials, key files, key generation, encrypt, decrypt, sign
+source: remailers/keys.py
+generated: false
+verify: python3 -c 'import re,sys,subprocess;t=open("docs/identities.md").read();p=re.findall("```python\n(.*?)```\n\n```text\n(.*?)```",t,re.S);sys.exit(not p or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=__import__("tempfile").mkdtemp()).stdout!=o for c,o in p))'
+see: quickstart.md, security.md
+-->
 
-`Credentials` manages a PGP secret key for encryption, decryption, and signing:
+A `Credentials` object holds one PGP private key.
 
 ```python
+import os
 from remailers import Credentials
 
-# Loads existing key or generates a new one
-creds = Credentials(
-    path="my_key.asc",      # file path for the key
-    name="PythonicAnon",    # UID name (only used if generating new key)
-    email="anon@example.org",  # email (optional, only if new key)
-    expires=None            # expiry (timedelta or datetime, optional)
-)
+creds = Credentials("id.asc", name="ghost", email="ghost@example.org")
+again = Credentials("id.asc")            # loads the same key
+
+print(creds.private_key.key_size, creds.private_key.is_protected)
+print(again.pubkey == creds.pubkey)
+print(os.path.exists("id.asc"))
 ```
 
-If the file exists, it is loaded. If not, a new key is generated and saved.
-
-### File formats
-
-Credentials auto-detects format based on file extension:
-- `.asc`, `.txt`: ASCII-armored (default for text)
-- Other extensions: binary format
-
-```python
-# ASCII-armored (human-readable)
-creds = Credentials("key.asc")
-
-# Binary format
-creds = Credentials("key.bin")
+```text
+4096 False
+True
+True
 ```
 
-## Key generation
+## Arguments
 
-Create a new key directly:
+`Credentials(path, name=None, email=None, expires=None)`
 
-```python
-from remailers.keys import create_private_key
-from datetime import timedelta
+| Argument | Use |
+| :--- | :--- |
+| `path` | Key file. `.asc` and `.txt` are ASCII-armored. Other names are binary. |
+| `name` | User ID of a new key. The default is the file name up to the first dot. |
+| `email` | Optional e-mail address in the user ID. |
+| `expires` | Accepted, but it has no effect: the new key does not expire. |
 
-# RSA-4096, with AES-256 cipher and SHA-512 hash
-key = create_private_key(
-    name="PythonicAnon",
-    email="anon@example.org",
-    expires=timedelta(days=365)  # or a datetime
-)
-```
+The user ID is part of the public key. Do not put your real name, your real
+address or a revealing file name in it.
 
-The generated key uses:
-- **Algorithm:** RSA-4096
-- **Cipher:** AES-256, Camellia-256
-- **Hash:** SHA-512, SHA-256
-- **Compression:** BZ2, ZIP, Uncompressed
+## Key properties
 
-## Key export
+- RSA 4096, one primary key that signs and encrypts, no subkey.
+- Cipher preferences: AES-256, Camellia-256.
+- Hash preferences: SHA-512, SHA-256.
+- No passphrase. The file is written with the default file permissions.
 
-Save a key to disk:
+## Methods
 
-```python
-from remailers.keys import export_private_key, create_private_key
+| Member | Result |
+| :--- | :--- |
+| `pubkey` | ASCII-armored public key |
+| `encrypt(text, key=None)` | armored message, to your own key or to `key` |
+| `decrypt(message)` | plain text. It does not check a signature. |
+| `sign(message, intended_recipients=None)` | a `PGPy` signature object |
+| `private_key` | the `pgpy.PGPKey` |
 
-key = create_private_key(name="MyKey")
-export_private_key("my_key.asc", key=key, binary=False)  # ASCII
-export_private_key("my_key.bin", key=key, binary=True)   # binary
-```
-
-Or use `Credentials` which saves automatically on creation.
-
-## Loading keys
-
-Load a key from bytes or a blob:
-
-```python
-from remailers.keys import read_key
-
-with open("my_key.asc") as f:
-    key_blob = f.read()
-
-key = read_key(key_blob)
-```
-
-`Credentials` uses this internally.
-
-## Using Credentials
-
-Once created, use `Credentials` to encrypt and decrypt:
-
-### Encrypt
-
-```python
-creds = Credentials("my_key.asc")
-
-# Encrypt with your own public key
-plaintext = "secret message"
-ciphertext = creds.encrypt(plaintext)
-print(ciphertext)
-```
-
-### Decrypt
-
-```python
-# Decrypt a message encrypted to you
-decrypted = creds.decrypt(ciphertext)
-print(decrypted)
-```
-
-### Signing
-
-Sign a message for verification:
-
-```python
-# Sign a message (optional recipient list)
-signed_message = creds.sign(
-    plaintext_message,
-    intended_recipients=None  # or list of PGP keys
-)
-```
-
-The `.pubkey` property returns your public key in ASCII-armored format:
-
-```python
-print(creds.pubkey)  # for distribution to others
-```
-
-## Expiry
-
-Keys can have an expiry date. Use `timedelta` or `datetime`:
-
-```python
-from datetime import timedelta
-
-# Expire in 1 year
-creds = Credentials(
-    "my_key.asc",
-    name="TempAnon",
-    expires=timedelta(days=365)
-)
-
-# Or an exact datetime
-from datetime import datetime
-creds = Credentials(
-    "my_key.asc",
-    name="TempAnon",
-    expires=datetime(2026, 5, 30)
-)
-```
-
-## Key material
-
-Access the underlying PGP key:
-
-```python
-creds = Credentials("my_key.asc")
-key_object = creds.private_key  # pgpy.PGPKey object
-```
-
-For advanced use, work directly with pgpy:
-
-```python
-import pgpy
-
-key, _ = pgpy.PGPKey.from_blob(open("my_key.asc").read())
-message = pgpy.PGPMessage.new("plaintext")
-encrypted = key.encrypt(message)
-```
+`remailers.keys` also has `create_private_key`, `export_private_key`,
+`read_key` and `encrypt_text(key, text, creds=None)`. With `creds`,
+`encrypt_text` adds a signature. See [security](security.md#signatures).
 
 ---
-[← Quickstart](quickstart.md) · [Home](index.md) · [Subjects →](subjects.md)
+[← Quickstart](quickstart.md) · [Home](index.md) · [Next →](subjects.md)
