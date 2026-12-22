@@ -4,7 +4,7 @@
 covers: public functions and classes
 source: remailers/__init__.py, remailers/mail.py, remailers/network.py, remailers/zax/
 generated: false
-verify: python3 -c 'import re,sys;t=open("docs/api-reference.md").read();b=re.findall("```python\n(.*?)```",t,re.S);[compile(c,"docs/api-reference.md","exec") for c in b];[exec(l) for c in b for l in re.findall("^(?:from [a-z_.]+ import [^(\n]+|import [a-z_., ]+)$",c,re.M)];sys.exit(not b)'
+verify: python3 -c 'import re,sys,inspect,importlib,functools;t=open("docs/api-reference.md").read();exec(re.findall("```python\n(.*?)```",t,re.S)[0]);R=re.findall(r"^\| `([\w.]+)` \| `\((.*?)\)",t,re.M);M=lambda n:importlib.import_module(n.rpartition(".")[0]) if n.startswith("remailers.") else importlib.import_module("remailers");O=lambda n:getattr(M(n),n.rpartition(".")[2]) if n.startswith("remailers.") else functools.reduce(getattr,n.split("."),M(n));D=lambda n,s:eval("dict("+", ".join(p if "=" in p else p+"=inspect._empty" for p in s.split(", ") if p)+")",dict(vars(sys.modules[O(n).__module__]),inspect=inspect));G=lambda n:{k:p.default for k,p in inspect.signature(O(n)).parameters.items() if k!="self"};sys.exit(len(R)<15 or any(list(D(n,s).items())!=list(G(n).items()) for n,s in R))'
 see: index.md
 -->
 

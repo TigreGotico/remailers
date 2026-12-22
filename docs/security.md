@@ -4,7 +4,7 @@
 covers: threat model, what is visible, keys, signatures, known faults
 source: remailers/
 generated: false
-verify: python3 -c 'import re,sys,subprocess;t=open("docs/security.md").read();p=re.findall("```python\n(.*?)```\n\n```text\n(.*?)```",t,re.S);sys.exit(not p or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=__import__("tempfile").mkdtemp()).stdout!=o for c,o in p))'
+verify: python3 -c 'import re,sys,ast,subprocess,tempfile;f="docs/security.md";t=open(f).read();b=re.findall("```python\n(.*?)```(?:\n\n```text\n(.*?)```)?",t,re.S);I=lambda c:exec(compile(ast.Module([n for n in ast.parse(c).body if isinstance(n,(ast.Import,ast.ImportFrom))],[]),f,"exec"));[I(c) for c,o in b];sys.exit(not any(o for c,o in b) or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=tempfile.mkdtemp()).stdout!=o for c,o in b if o))'
 see: tor-email.md, remailer-networks.md
 -->
 
@@ -20,6 +20,8 @@ anonymity depends on the servers, the remailers and your own conduct.
 | Your IP address on NNTP | the news server and the network |
 | NNTP traffic, login and posts | the network: there is no TLS |
 | IP address and account on `send_email` | your mail provider |
+| Login, password and mail on `send_email` | an active attacker on the network path: the server certificate is not checked |
+| Your nym, your account and your messages on a nym server | the operator. See [nym servers](zax-nyms.md#what-the-operator-can-see) |
 | Login, password and mail on `send_tor_email` | the Tor exit node |
 | Body of a remailer message | the exit remailer, unless you encrypt it to the recipient |
 | Time and size of messages | every observer on the path |
@@ -48,10 +50,20 @@ the preferences of the recipient key. There is no forward secrecy: a stolen
 private key decrypts all older messages. The private key file has no
 passphrase.
 
+To limit the loss, change your key at intervals:
+
+1. Make a new `Credentials` file and give the public key to your contacts.
+2. Read the messages that the old key protects.
+3. Delete the old private key and its copies.
+
+After step 3, a person who takes your computer cannot decrypt messages that were
+recorded for the old key. The library does not change or delete keys.
+
 ## Signatures
 
 `Credentials.encrypt` does not sign. `decrypt` does not check a signature, so
-a decrypted message does not prove its sender.
+a decrypted message does not prove its sender. `decrypt` also returns the text
+of a PGP message that was never encrypted, with only a `UserWarning`.
 
 `encrypt_text(key, text, creds=creds)` signs the encrypted data and puts the
 signature outside the encryption. The signer key ID and fingerprint are then
@@ -81,6 +93,20 @@ give you a key that the attacker owns.
 - Few users mean a small group to hide in.
 - Writing style and details in the text can identify you.
 - A compromised computer reveals the keys and the text.
+
+## Timing and intersection attacks
+
+- **Timing**: when one message goes into a remailer and one message of the same
+  size comes out soon after, an observer can link the two.
+- **Intersection**: an observer notes who was active each time a message came
+  out. Over many messages, the list of possible senders gets shorter.
+
+These steps make both attacks harder. They do not stop them:
+
+- Send at irregular times, not as an immediate answer to a message.
+- Use remailers with the `latent` and `reord` flags, and set `latent`.
+- Do not use one pseudonym for a long time.
+- Do not send messages of a size that only you use.
 
 ## Input from strangers
 

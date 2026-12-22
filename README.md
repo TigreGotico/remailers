@@ -4,7 +4,7 @@
 covers: PGP identities, hashed and encrypted subjects, Type-I remailer chains, alt.anonymous.messages, SOCKS SMTP, nym server client
 source: remailers/
 generated: false
-verify: python3 -c 'import re,sys;t=open("README.md").read();b=re.findall("```python\n(.*?)```",t,re.S);[compile(c,"README.md","exec") for c in b];[exec(l) for c in b for l in re.findall("^(?:from [a-z_.]+ import [^(\n]+|import [a-z_., ]+)$",c,re.M)];sys.exit(not b)'
+verify: python3 -c 'import re,sys,ast,subprocess,tempfile;f="README.md";t=open(f).read();b=re.findall("```python\n(.*?)```(?:\n\n```text\n(.*?)```)?",t,re.S);I=lambda c:exec(compile(ast.Module([n for n in ast.parse(c).body if isinstance(n,(ast.Import,ast.ImportFrom))],[]),f,"exec"));[I(c) for c,o in b];sys.exit(not any(o for c,o in b) or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=tempfile.mkdtemp()).stdout!=o for c,o in b if o))'
 see: docs/index.md, docs/security.md
 -->
 
@@ -14,7 +14,8 @@ PGP keys, hashed subjects and nested remailer messages, reads
 and sends email directly or through a Tor SOCKS proxy.
 
 > **The library does not make you anonymous by itself.** NNTP connections have
-> no TLS and no proxy. `send_tor_email` does not use TLS. Read
+> no TLS and no proxy. `send_tor_email` does not use TLS. `send_email` uses TLS
+> but does not check the server certificate. Read
 > [security](docs/security.md) before you send real data.
 
 ## Install

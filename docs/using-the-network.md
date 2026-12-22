@@ -4,7 +4,7 @@
 covers: final_request, wrap_encrypted, build_chain, GPGKeyring, send_chain
 source: remailers/cypherpunk.py, remailers/gpg.py
 generated: false
-verify: python3 -c 'import re,sys,subprocess;t=open("docs/using-the-network.md").read();p=re.findall("```python\n(.*?)```\n\n```text\n(.*?)```",t,re.S);sys.exit(not p or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=__import__("tempfile").mkdtemp()).stdout!=o for c,o in p))'
+verify: python3 -c 'import re,sys,ast,subprocess,tempfile;f="docs/using-the-network.md";t=open(f).read();b=re.findall("```python\n(.*?)```(?:\n\n```text\n(.*?)```)?",t,re.S);I=lambda c:exec(compile(ast.Module([n for n in ast.parse(c).body if isinstance(n,(ast.Import,ast.ImportFrom))],[]),f,"exec"));[I(c) for c,o in b];sys.exit(not any(o for c,o in b) or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=tempfile.mkdtemp()).stdout!=o for c,o in b if o))'
 see: remailer-networks.md, tor-email.md, security.md
 -->
 
@@ -46,6 +46,35 @@ hello Bob
 
 The exit remailer reads the last block, so it sees the body. To hide the body
 from it, encrypt the body to the recipient key first.
+
+## The layers
+
+Each remailer removes one layer. It learns only where the message came from and
+where to send it next.
+
+```mermaid
+flowchart LR
+  subgraph L1["Layer for the entry key"]
+    A1["Anon-To: exit remailer"]
+    subgraph L2["Layer for the exit key"]
+      A2["Anon-To: bob"]
+      B["body"]
+    end
+  end
+```
+
+```mermaid
+sequenceDiagram
+  participant You
+  participant Entry as Entry remailer
+  participant Exit as Exit remailer
+  participant Bob
+  You->>Entry: both layers
+  Note over Entry: opens layer 1, sees your mail address
+  Entry->>Exit: layer 2
+  Note over Exit: opens layer 2, sees the body and the address of Bob
+  Exit->>Bob: body
+```
 
 ## Arguments
 
@@ -103,8 +132,11 @@ send_chain(message, "entry@example.org",
            host="smtp.example.org", port=465)
 ```
 
-`send_chain` uses `SMTP_SSL`. Your mail provider learns your account, your IP
-address and the address of the entry remailer. With `tor=True`, it uses
+`send_chain` uses `SMTP_SSL`, but it
+[does not check the server certificate](tor-email.md#which-function-uses-tls): an
+active attacker on the network path can read your login and the message. Your
+mail provider learns your account, your IP address and the address of the entry
+remailer. With `tor=True`, it uses
 `send_tor_email`, which has no TLS. Read [email and Tor](tor-email.md) first.
 
 ## Before you send
@@ -114,6 +146,8 @@ address and the address of the entry remailer. With `tor=True`, it uses
 3. Use remailers from different operators.
 4. Encrypt the body to the recipient.
 5. Remove data that identifies you from the body.
+6. Do not send at a regular time or in a regular size. See
+   [timing and intersection attacks](security.md#timing-and-intersection-attacks).
 
 ---
 [← Remailer networks](remailer-networks.md) · [Home](index.md) · [Next →](tor-email.md)

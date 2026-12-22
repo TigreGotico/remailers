@@ -4,7 +4,7 @@
 covers: ZAX, IsNotMyName, MixNym, Thinhose
 source: remailers/zax/__init__.py
 generated: false
-verify: python3 -c 'import re,sys;t=open("docs/zax-nyms.md").read();b=re.findall("```python\n(.*?)```",t,re.S);[compile(c,"docs/zax-nyms.md","exec") for c in b];[exec(l) for c in b for l in re.findall("^(?:from [a-z_.]+ import [^(\n]+|import [a-z_., ]+)$",c,re.M)];sys.exit(not b)'
+verify: python3 -c 'import re,sys,os,tempfile;t=open("docs/zax-nyms.md").read();c=re.findall("```python\n(.*?)```",t,re.S)[0];import requests,remailers.zax as z;os.chdir(tempfile.mkdtemp());K=z.Credentials("server.asc");U=[];S=[];requests.get=lambda u,**k:(U.append(u),type("R",(),dict(status_code=200,text=K.pubkey)))[1];z.send_email=lambda *a,**k:S.append((k["destinatary"],K.decrypt(k["contents"])));exec(c,{});r=re.findall(r"^\| `(\w+)` \| `(.*?)` \| `(http.*?)` \|",t,re.M);sys.exit(len(r)!=3 or any((getattr(z,n).domain,getattr(z,n).key_url)!=(d,k) for n,d,k in r) or U!=[r[0][2]] or [s[0] for s in S]!=["config@"+r[0][1],"send@"+r[0][1]] or "Nym-Commands: create" not in S[0][1] or "To: bob@example.org" not in S[1][1])'
 see: security.md
 -->
 
@@ -12,10 +12,34 @@ A nym server keeps a pseudonymous mail address and the public key of its owner.
 The `remailers.zax` client is experimental. It has no tests against a server,
 and the built-in servers can be out of service.
 
+## How a nym server works
+
+1. You send your public key and a name to the server.
+2. The server keeps the key and gives you the address `<name>@<domain>`.
+3. Mail that you send through the server leaves with the nym address as sender.
+4. Mail to the nym address goes to the server. How it reaches you depends on the
+   server.
+
+## What the operator can see
+
+A nym server is a trusted party. The operator can:
+
+- read your registration, with your public key and your nym;
+- read the mail that you send through the server, unless you encrypt it to the
+  recipient first;
+- read replies that the sender did not encrypt to your key;
+- link the nym to the mail account that you register from, and to your IP address
+  when your mail provider writes it into the mail headers.
+
+Use a server whose operator you trust. Register from an account that does not
+identify you, over a [chain of remailers](using-the-network.md). The client in
+this library cannot do that: it sends directly.
+
 ## Limits
 
 - `register_by_email` and `remail_by_email` send with `send_email`, directly
-  over the Internet. Your mail provider and the nym server see your mail
+  over the Internet. The server certificate of your mail provider is
+  [not checked](tor-email.md#which-function-uses-tls). Your mail provider and the nym server see your mail
   account and IP address. The client does not use a remailer chain or Tor.
 - The client creates no reply block, so it sets up no path for replies.
 - The constructor downloads the key of the nym server. For `IsNotMyName` and
