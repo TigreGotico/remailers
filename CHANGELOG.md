@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2a1](https://github.com/TigreGotico/remailers/tree/0.1.2a1) (2026-12-23)
+
+[Full Changelog](https://github.com/TigreGotico/remailers/compare/0.1.1a1...0.1.2a1)
+
+**Merged pull requests:**
+
+- ci: test Python 3.11 and 3.12 and start fewer workflow runs [\#8](https://github.com/TigreGotico/remailers/pull/8) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.1a1](https://github.com/TigreGotico/remailers/tree/0.1.1a1) (2026-09-25)
 
 [Full Changelog](https://github.com/TigreGotico/remailers/compare/0.1.0a2...0.1.1a1)
