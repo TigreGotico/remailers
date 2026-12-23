@@ -15,6 +15,7 @@ newsgroup, ``Latent-Time:`` to delay. Nesting these, each layer encrypted to the
 next remailer's key, forms the onion that hides the path. This module assembles
 that onion; sending the entry message is left to :mod:`remailers.mail`.
 """
+from ssl import SSLContext
 from typing import List, Optional, Sequence, Tuple
 
 from remailers.keys import encrypt_text
@@ -90,13 +91,20 @@ def build_chain(hops: Sequence[Tuple[str, object]], dest: Optional[str] = None,
 
 def send_chain(message: str, entry_address: str, user: str, password: str,
                host: str = "mail.smtp2go.com", port: int = 465,
-               tor: bool = False) -> None:
+               tor: bool = False,
+               ssl_context: Optional[SSLContext] = None) -> None:
     """Deliver an assembled message to the entry remailer over SMTP.
 
     Needs an email sender (any account, or a Tor-routed SMTP with ``tor=True``).
+    ``ssl_context`` goes to ``send_email``. It has no effect with ``tor=True``,
+    because ``send_tor_email`` does not use TLS.
     """
     from remailers.mail import send_email, send_tor_email
 
-    sender = send_tor_email if tor else send_email
-    sender(user, password, entry_address, subject="", contents=message,
-           host=host, port=port)
+    if tor:
+        send_tor_email(user, password, entry_address, subject="",
+                       contents=message, host=host, port=port)
+    else:
+        send_email(user, password, entry_address, subject="",
+                   contents=message, host=host, port=port,
+                   ssl_context=ssl_context)
