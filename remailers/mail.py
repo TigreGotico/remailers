@@ -1,6 +1,7 @@
 import socket
 import socks
 from smtplib import SMTP, SMTP_SSL
+from ssl import create_default_context
 
 
 class SocksSMTP(SMTP):
@@ -80,9 +81,22 @@ def _send(server, user, destinatary, subject, contents):
 
 
 def send_email(user, pswd, destinatary, subject, contents,
-               host="mail.smtp2go.com", port=465, ssl=True):
+               host="mail.smtp2go.com", port=465, ssl=True,
+               ssl_context=None):
+    """Send a message over SMTP.
+
+    With ``ssl=True`` the server certificate must be valid for ``host`` and
+    signed by an authority that the system trusts, else the function raises
+    ``ssl.SSLCertVerificationError`` before it sends the login. For a server
+    with a self-signed certificate, pass a context that trusts that
+    certificate: ``ssl.create_default_context(cafile="server.pem")``.
+
+    With ``ssl=False`` the login and the message are not encrypted, and
+    ``ssl_context`` has no effect.
+    """
     if ssl:
-        server = SMTP_SSL(host=host, port=port)
+        server = SMTP_SSL(host=host, port=port,
+                          context=ssl_context or create_default_context())
     else:
         server = SMTP(host=host, port=port)
     server.ehlo()
