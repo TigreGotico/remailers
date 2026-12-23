@@ -1,164 +1,59 @@
-# Hashed and Encrypted Subjects
+# Subjects: hSub and eSub
 
-Usenet article subjects are visible in cleartext to anyone who can read the group. Two schemes hide the subject from observers while allowing intended recipients to identify messages meant for them.
+<!-- agent-hint
+covers: create_hsub, match_hsub, create_esub, match_esub, formats
+source: remailers/hsub.py, remailers/esub.py
+generated: false
+verify: python3 -c 'import re,sys,ast,subprocess,tempfile;f="docs/subjects.md";t=open(f).read();b=re.findall("```python\n(.*?)```(?:\n\n```text\n(.*?)```)?",t,re.S);I=lambda c:exec(compile(ast.Module([n for n in ast.parse(c).body if isinstance(n,(ast.Import,ast.ImportFrom))],[]),f,"exec"));[I(c) for c,o in b];sys.exit(not any(o for c,o in b) or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=tempfile.mkdtemp()).stdout!=o for c,o in b if o))'
+see: anonbox.md, security.md
+-->
 
-## hSub (Hashed Subject)
-
-**Use hSub for new code.** SHA-256 one-way hashing with a random 8-byte IV.
-
-### Create
-
-```python
-from remailers import create_hsub
-
-# One-way hash of the subject
-hsub = create_hsub("secret meeting code")
-print(hsub)  # 48 hex characters (192 bits: 64-bit IV + 128-bit SHA256 prefix)
-```
-
-Structure:
-```
-hSub = hex(IV[8 bytes] + SHA256(IV + subject)[first 16 bytes])
-```
-
-The IV is random per call, so the same subject produces different hSubs:
+A subject line travels in clear text. These two schemes replace it with a value
+that a recipient can recognise. Each value starts with a random 64-bit IV, so
+two values for one subject differ.
 
 ```python
-code = "meeting"
-hsub1 = create_hsub(code)
-hsub2 = create_hsub(code)
-print(hsub1 != hsub2)  # True – different IVs
+from remailers import create_hsub, match_hsub, create_esub, match_esub
+
+a, b = create_hsub("code word"), create_hsub("code word")
+print(a != b, match_hsub(a, "code word"), match_hsub(b, "code word"))
+
+e = create_esub("code word", key="secret")
+print(match_esub("code word", "secret", e), match_esub("code word", "wrong", e))
 ```
 
-### Match
-
-A recipient knowing the plaintext subject can check if an article is for them:
-
-```python
-from remailers import match_hsub
-
-# Check if this hSub matches the known subject
-result = match_hsub(hsub, "secret meeting code")
-assert result  # True if it matches
+```text
+True True True
+True False
 ```
 
-Only the person who knows the original subject can match it. The hSub leaks no information to observers.
+## hSub
 
-### Length control
-
-By default, hSub is 48 hex characters (192 bits). You can expand it:
-
-```python
-# Use more bytes of the hash for extra security
-hsub = create_hsub("code", hsublen=64)  # 256 bits
+```text
+hsub = hex(IV || SHA-256(IV || subject))[:hsublen]
 ```
 
-Valid range: 48–80 hex characters. The low bound is Type-I eSub compat (192 bits); the high bound is the full SHA256 output plus IV (320 bits).
+The default length is 48 hex digits: 16 for the IV and 32 for the hash (128
+bits). `match_hsub` accepts 48 to 80 digits.
 
-### IV parameter (advanced)
+hSub uses no secret. Any person can test a guess of the subject against an
+hSub. Use a long random code word, not a phrase that another person can guess.
 
-To create an hSub with a known IV (for testing or deriving), pass it:
+## eSub
 
-```python
-from remailers.utils import generate_iv
-
-iv = generate_iv(8)  # 8 random bytes
-hsub = create_hsub("subject", iv=iv)
+```text
+keyhash = MD5(key)
+eSub    = IV || Blowfish-OFB(keyhash, IV, MD5(subject)), 48 hex digits
 ```
 
-## eSub (Encrypted Subject)
+The mode is Blowfish OFB, in two 8-byte steps: the second step uses the first
+output block as its IV. eSub needs a shared key. It exists for compatibility
+with Type-I systems. Use hSub for other work.
 
-**For legacy Type-I remailer interop only.** Blowfish-CFB encryption with MD5.
-
-### Create
-
-```python
-from remailers import create_esub
-
-# Shared secret between sender and recipient
-shared_key = "my-shared-secret"
-
-# Blowfish-encrypted subject
-esub = create_esub("message code", key=shared_key)
-print(esub)  # 48 hex characters (192 bits: 64-bit IV + 128-bit ciphertext)
-```
-
-Structure:
-```
-eSub = hex(IV[8 bytes] + Blowfish_CFB(MD5(key), IV, MD5(subject))[:16 bytes])
-```
-
-Like hSub, eSub includes a random IV, so repeated encryption gives different results.
-
-### Match
-
-Both parties must know the shared key:
-
-```python
-from remailers import match_esub
-
-# Recipient decrypts using the shared key
-result = match_esub("message code", shared_key, esub)
-assert result  # True
-```
-
-### When to use eSub
-
-Only for compatibility with legacy Type-I remailers. Advantages:
-- Symmetric (both parties derive the same encryption, so proof-of-possession is possible)
-- Compact (48 hex chars)
-
-Disadvantages:
-- Shared secret distribution is hard (both parties need to know it beforehand)
-- Blowfish is weak by modern standards
-- Type-I remailer network is mostly defunct
-
-**New code should use hSub.**
-
-## Comparison
-
-| Property | hSub | eSub |
-| --- | --- | --- |
-| Algorithm | SHA-256 (one-way) | Blowfish-CFB (symmetric) |
-| IV size | 8 bytes (64 bits) | 8 bytes (64 bits) |
-| Output size | 48 hex chars (192 bits) | 48 hex chars (192 bits) |
-| Security | No leakage to observers | No leakage if key is secret |
-| Key distribution | None (recipient knows subject plaintext) | Requires shared secret exchange |
-| Use case | New code, public subjects | Legacy Type-I interop |
-
-## Usage in AnonBox
-
-Retrieve messages by subject:
-
-```python
-from usenet import UsenetServer
-from remailers import Credentials, AnonBox, create_hsub, create_esub
-
-creds = Credentials("anon.asc")
-server = UsenetServer("news.example.org")
-inbox = AnonBox(creds, server)
-
-# Retrieve by hSub (plaintext subject is known)
-inbox.retrieve_by_subject("my message code", hsubs=True, esubs=False)
-
-# Or by eSub (with shared key)
-inbox.retrieve_by_subject("code", esub_key="shared-secret", esubs=True, hsubs=False)
-
-# Or match exact subject in cleartext
-inbox.retrieve_by_subject("Exact Subject")
-```
-
-## IV entropy
-
-Both schemes use `remailers.utils.generate_iv()`, which calls `os.urandom()`:
-
-```python
-from remailers.utils import generate_iv
-
-iv = generate_iv(8)  # 8 random bytes, cryptographically secure
-```
-
-IV is never reused for the same subject and key; a fresh one is generated per call.
+`match_esub(text, key, esub)` returns `False` when `esub` does not have 48
+characters. It reads the IV from the first 16 characters. When these are not hex
+digits, it raises `ValueError`. When only a later character is not a hex digit,
+it returns `False`.
 
 ---
-[← Identities](identities.md) · [Home](index.md) · [AnonBox →](anonbox.md)
+[← Identities](identities.md) · [Home](index.md) · [Next →](anonbox.md)

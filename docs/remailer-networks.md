@@ -1,198 +1,114 @@
-# Anonymous Remailer Networks
+# Remailer networks
 
-Anonymous remailers are mail systems that receive messages, strip identifying headers, and forward them to the final recipient—making it impossible for the recipient to learn the sender's address. They form the backbone of anonymous digital communication and have been a core infrastructure for privacy activism, journalism, and research since the 1990s.
+<!-- agent-hint
+covers: remailer types, stats post, capability flags, keyring, parse_stats
+source: remailers/network.py
+generated: false
+verify: python3 -c 'import re,sys,ast,subprocess,tempfile;f="docs/remailer-networks.md";t=open(f).read();b=re.findall("```python\n(.*?)```(?:\n\n```text\n(.*?)```)?",t,re.S);I=lambda c:exec(compile(ast.Module([n for n in ast.parse(c).body if isinstance(n,(ast.Import,ast.ImportFrom))],[]),f,"exec"));[I(c) for c,o in b];sys.exit(not any(o for c,o in b) or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=tempfile.mkdtemp()).stdout!=o for c,o in b if o))'
+see: using-the-network.md
+-->
 
-## What is a Remailer?
+A remailer is a mail server that removes the sender headers from a message and
+forwards it. A Type-I message holds its routing instructions in a PGP-encrypted
+body. With a chain of remailers, each one learns the previous and the next
+address only.
 
-A remailer is a mail server that:
+## Types and history
 
-1. **Accepts incoming mail** with no authentication required (or anonymous credentials)
-2. **Strips the `From:` and `Return-Path:` headers** so the recipient cannot reply to the sender
-3. **Forwards the message to the next hop** or to the final recipient
+| Type | Name | Properties | In this library |
+| :--- | :--- | :--- | :--- |
+| I | Cypherpunk | `::` instruction blocks, PGP, messages of variable size | yes |
+| II | Mixmaster | binary packets of fixed size, pooling and reordering | no |
+| III | Mixminion | reply blocks, forward secrecy | no |
 
-The sender includes routing instructions in the message body—if it's encrypted, only the remailer (holding the decryption key) can read them. This allows building chains of remailers where each hop knows only the previous and next hop, not the full path.
+- **Type I.** Eric Hughes wrote the first Cypherpunk remailer. Hal Finney added
+  PGP encryption. Type I is open to replay: an attacker who sends a recorded
+  message again can follow its path (Danezis et al. 2003, sections 1 and 2).
+- **Mixmaster.** Lance Cottrell added padding and message pools. Each packet has
+  20480 bytes, and a remailer keeps messages in a pool before it forwards them
+  (Möller et al. 2004).
+- **Mixminion.** It adds single-use reply blocks that look the same as forward
+  messages, and forward secrecy between the servers (Danezis et al. 2003).
+- **Yamn.** A Mixmaster derivative in Go. It replaces the Mixmaster ciphers with
+  AES, NaCl Box and Blake2 ([crooks/yamn](https://github.com/crooks/yamn)).
 
-## The Type-I Cypherpunk Remailer (1992–present)
+The library does not build Mixmaster, Mixminion or Yamn packets.
 
-The original design, proposed by Eric Hughes in 1992, is sometimes called "Type-I" or "Cypherpunk" remailers. They are still operational today.
+The public network is small and much of it is out of service. Read the stats
+before you rely on a remailer.
 
-**How it works:**
+## Read the stats
 
-1. The sender writes a message and pasting instructions as a `::` block
-2. The block is encrypted with PGP to the first remailer's public key
-3. That remailer decrypts, reads `Anon-To: <next-address>`, and relays the encrypted payload to the next hop
-4. The exit remailer decrypts the final block and reads `Anon-To: <final-recipient>` or `Anon-Post-To: <newsgroup>` to determine where to send it
-5. The final message arrives with no sender information
-
-The remailers' public keys and statistics are published daily to the Usenet group `alt.privacy.anon-server.stats` and aggregated at http://echolot.theremailer.net/. Each stats post includes a table of remailers with:
-
-- **Name** (e.g., `dizum`, `frell`)
-- **Email address** (e.g., `remailer@dizum.com`)
-- **Capability flags** (e.g., `cpunk mix pgp remix latent post`)
-- **Latency** (typical delay, e.g., `1.5 days`)
-- **Uptime %** (e.g., `99.8%`)
-
-The `remailers.network` module can fetch and parse this:
-
-```python
-from remailers.network import fetch_live_remailers, fetch_keyring_blob, load_keyring
-
-# Get the live remailer list
-remailers = fetch_live_remailers(server="paganini.bofh.team")
-for r in remailers:
-    print(f"{r.name}: {r.address} | {r.uptime} uptime | caps: {r.capabilities}")
-
-# Fetch the public keyring
-keyring_blob = fetch_keyring_blob()
-keyring = load_keyring(keyring_blob)
-```
-
-## The Type-II Mixmaster Remailer (1995–present)
-
-Mixmaster remailers use a more sophisticated protocol designed by Lance Cottrell in 1995. They fix problems in Type-I design:
-
-- **Fixed-size packets**: All messages are padded to the same size, defeating traffic analysis by message length
-- **Pooling & reordering**: Messages are held and randomly reordered before forwarding, defeating correlation attacks if the same message is sent through multiple hops
-- **Better crypto**: Modern algorithms instead of just PGP
-- **Latency**: Remailers can delay messages artificially to disguise timing
-
-Mixmaster packets are binary-encoded and carry a chain of encrypted "next-hop" instructions, each encrypted to the next remailer's RSA key. Type-II remailers can also accept Type-I messages (they see the `::` block and process it as Type-I).
-
-The live network includes Type-II remailers like `dizum`, `frell`, and `paranoia`. These remailers support both Type-I and Type-II messages.
-
-**Type-II capability flag:** `mix` in the stats post. If a remailer supports both:
-
-```
-cpunk mix pgp ...
-```
-
-The remailers library (`remailers.cypherpunk`) builds Type-I messages (Cypherpunk format), not Mixmaster binary packets. Type-I is sufficient for most use cases and avoids the complexity of Mixmaster's fixed-size packet encoding.
-
-## The Type-III Mixminion Remailer (2002–2008)
-
-Mixminion was designed to address limitations in both Type-I and Type-II by Andrei Serjantov and David Goldschlag. It added:
-
-- **Forward secrecy**: Old keys are deleted, so compromise of a remailer's current key doesn't decrypt past messages
-- **Reply blocks**: Senders can create a one-time-use reply block and send it to a recipient, allowing the recipient to reply anonymously without knowing the sender's identity
-- **Unified protocol**: A single design for all remailers (unlike the Type-I/II split)
-
-Mixminion was never widely deployed and is largely defunct. The design is historically important but not relevant to current operations.
-
-## The Yamn Network (Modern, 2020s)
-
-Yamn ("Yet Another Mix Network") is a modern reimplementation of Mixmaster in Go. It uses the same core idea (fixed-size packets, pooling, reordering) but with:
-
-- **Modern Go code**: Easier to audit and maintain than old C/Perl implementations
-- **Better ops**: Container-friendly, easier to deploy and monitor
-- **Same protocol**: Compatible with classic Mixmaster clients
-
-Several Yamn nodes operate alongside the older networks. They are visible in the stats posts and can be chained with Type-I or Type-II remailers.
-
-## The Live Network
-
-The remailer network is small but operational:
-
-| Remailer | Address | Type | Uptime | Notes |
-|----------|---------|------|--------|-------|
-| **dizum** | `remailer@dizum.com` | Type-I/II | ~99% | Highly reliable, supports all caps |
-| **frell** | `godot@remailer.frell.eu.org` | Type-I/II | ~95% | Cpunk, mix, pgp, post |
-| **yeahno** | `mix@yeahno.net` | Type-II | ~90% | Mix, pgp, latent |
-| **frannie** | `mix@franxial.com` | Type-I/II | ~92% | Cpunk, mix, pgp |
-| **paranoia** | `mixmaster@remailer.paranoici.org` | Type-I/II | ~98% | Full-featured, hosts nym servers |
-
-All remailers are volunteer-run. The network survives on donations and operators' commitment to privacy. Using the network responsibly (not for spam/abuse) is essential for its survival.
-
-**How to discover live remailers:**
+Pingers post remailer statistics to the group
+`alt.privacy.anon-server.stats`. `parse_stats` reads the text of such a post:
 
 ```python
-from remailers.network import fetch_live_remailers
+from remailers import parse_stats
 
-remailers = fetch_live_remailers()  # reads alt.privacy.anon-server.stats
-for r in remailers:
-    if r.is_cpunk and r.accepts_pgp:
-        print(f"Suitable for Type-I: {r.name} ({r.uptime})")
+post = '''$remailer{"demo"} = "<demo@example.org> cpunk pgp latent post";
+demo  ************  :37  ++++++++++++  99.9%  D
+'''
+r = parse_stats(post)[0]
+print(r.name, r.address, r.latency, r.uptime)
+print(r.is_cpunk, r.accepts_pgp, r.can_post, r.supports("mix"))
 ```
 
-## Nym Servers and Reply Blocks
-
-A **nym server** (or "pseudonym server") is a service that manages a long-lived anonymous identity for you. Instead of creating a new PGP key for each message, you register with a nym server under a pseudonym, and it stores your public key. Recipients can then send replies to your nym, and the nym server forwards them to you (via another remailer chain or mail-to-news gateway).
-
-The main live nym servers are:
-
-| Service | Domain | Operator |
-|---------|--------|----------|
-| **IsNotMyName** | `is-not-my.name` | Hosted by various volunteers |
-| **MixNym** | `mixnym.net` | Via `remailer.paranoici.org` |
-| **Thinhose** | `nym.thinhose.net` | Maintained by `thinhose.net` |
-
-**How nym servers work:**
-
-1. You create a PGP identity (private key only you have)
-2. You send a registration request to the nym server (via remailer), encrypted to the nym server's key and including your public key
-3. The nym server stores your key under the pseudonym (e.g., `ghostwriter@is-not-my.name`)
-4. To receive replies, you subscribe to a reply block or set up mail forwarding
-5. Recipients send email to your nym, and the server forwards it to you (anonymously)
-
-The `remailers.zax` module provides client code for nym registration:
-
-```python
-from remailers.zax import IsNotMyName
-
-nym = IsNotMyName(alias="ghostwriter")
-# Registers with is-not-my.name and stores credentials locally
+```text
+demo demo@example.org :37 99.9%
+True True True False
 ```
 
-## Network Discovery and Public Keys
+`fetch_live_remailers(server="paganini.bofh.team", limit=12)` reads this group
+over NNTP. `limit` is the number of articles that it scans, not the number of
+remailers. It returns an empty list when it finds no stats post. A stats post
+is not authenticated.
 
-The remailer network is self-publishing:
+## Capability flags
 
-1. **Stats posts**: Published daily to `alt.privacy.anon-server.stats` (e.g., by the Frelled pinger) with all remailer addresses and capabilities
-2. **PGP keyring**: Published at http://echolot.theremailer.net/sideview/pgp-all.asc as a concatenated ASCII-armored file containing all remailer public keys
-3. **Web pages**: Individual remailers publish their own keys and stats (e.g., `dizum.com`, `remailer.paranoici.org`)
+| Flag | Meaning |
+| :--- | :--- |
+| `cpunk` | Type-I format |
+| `mix` | Mixmaster packets |
+| `pgp`, `pgponly` | accepts PGP, requires PGP |
+| `repgp` | encrypts to the next remailer with its PGP key |
+| `remix` | sends to the next remailer as Mixmaster packets |
+| `latent` | accepts `Latent-Time:` |
+| `ek`, `ekx` | accepts `Encrypt-Key:`, a password encryption of the text. `ekx` adds a choice of cipher. |
+| `esub` | accepts `Encrypt-Subject:` |
+| `hash` | accepts a `##` block with more mail headers |
+| `cut` | accepts `Cutmarks:` |
+| `inflt<N>` | accepts `Inflate:`, which adds up to N kilobytes of random data |
+| `rhop<N>` | accepts `Rand-Hop:`, which adds up to N random remailers |
+| `klen<N>` | the largest message, in kilobytes |
+| `test` | accepts `Test-To:`, which mails a test report in place of the message |
+| `reord` | reorders messages |
+| `post` | posts to news groups |
 
-The library fetches from all three:
+The meanings are those of the Reliable remailer program (Reliable User's
+Manual). Another program can use a flag in a different way. The library reads
+the flags as words and gives meaning only to `cpunk`, `pgp` and `post`. To send
+one of these directives to the exit remailer, use the `extra_headers` argument
+of `final_request`.
 
-```python
-from remailers.network import (
-    fetch_live_remailers, 
-    fetch_keyring_blob, 
-    load_keyring, 
-    key_for
-)
+## Keys
 
-# 1. Get the remailer list
-remailers = fetch_live_remailers()
-
-# 2. Fetch and parse the keyring
-keyring_blob = fetch_keyring_blob()  # from echolot.theremailer.net
-keyring = load_keyring(keyring_blob)  # {email → PGPKey}
-
-# 3. Find a key for a specific remailer
-remailer = remailers[0]
-key = key_for(remailer, keyring)
-if key:
-    print(f"Found key for {remailer.name}")
-```
-
-## Why Remailers Matter
-
-Remailers are a foundational privacy technology:
-
-- **Free speech**: Journalists and dissidents can communicate without fear of surveillance
-- **Research**: Cryptographers can test systems without funding from corporations
-- **Accessibility**: People with disabilities can participate in discussions without revealing identity
-- **Activism**: Whistleblowers and organizers can coordinate safely
-- **Academic**: Privacy researchers depend on working remailer infrastructure
-
-The network is operated by volunteers and relies on donations. It is not scalable or fast—messages often take hours or days to arrive—but it is resilient and has survived decades of attacks, law enforcement pressure, and neglect.
+`fetch_keyring_blob()` downloads
+`http://echolot.theremailer.net/sideview/pgp-all.asc`. The address is plain
+HTTP and the library does not check the keys. A person on the network path can
+replace a key and then read that layer. Compare the fingerprints with a second
+source. When the package `unblock_requests` is installed, the download uses it,
+with a fall-back to the Wayback Machine that can give an old keyring.
 
 ## References
 
-- **Frelled/echolot**: http://echolot.theremailer.net/ — live stats and keyring
-- **Usenet stats group**: `alt.privacy.anon-server.stats`
-- **History**: Eric Hughes, "A Cypherpunk's Manifesto" (1993)
-- **Type-II design**: Lance Cottrell, "Mixmaster Protocol" (1995)
-- **Type-III (Mixminion)**: Andrei Serjantov & David Goldschlag, "Anonymity in the Wild" (2002)
+- G. Danezis, R. Dingledine and N. Mathewson, 2003. "Mixminion: Design of a
+  Type III Anonymous Remailer Protocol". IEEE Symposium on Security and Privacy.
+  [doi:10.1109/SECPRI.2003.1199323](https://doi.org/10.1109/SECPRI.2003.1199323)
+- U. Möller, L. Cottrell, P. Palfrader and L. Sassaman, 2004. "Mixmaster
+  Protocol Version 2". Expired Internet-Draft.
+  [draft-sassaman-mixmaster-03](https://datatracker.ietf.org/doc/html/draft-sassaman-mixmaster-03)
+- "Reliable User's Manual". Section "Remailer Capabilities".
+  [Archived copy](https://web.archive.org/web/20161025220356/http://www.panta-rhei.dyndns.org/JBNR-en.htm)
 
 ---
-[← API Reference](api-reference.md) · [Home](index.md) · [Architecture →](architecture.md)
+[← AnonBox](anonbox.md) · [Home](index.md) · [Next →](using-the-network.md)

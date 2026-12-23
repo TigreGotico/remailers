@@ -1,198 +1,93 @@
-# ZAX Nym Servers (Experimental/Historical)
+# Nym servers
 
-Nym servers allow anonymous email addresses without a real SMTP account. The ZAX base class and subclasses provide a client interface.
+<!-- agent-hint
+covers: ZAX, IsNotMyName, MixNym, Thinhose
+source: remailers/zax/__init__.py
+generated: false
+verify: python3 -c 'import re,sys,os,tempfile;t=open("docs/zax-nyms.md").read();c=re.findall("```python\n(.*?)```",t,re.S)[0];import requests,remailers.zax as z;os.chdir(tempfile.mkdtemp());K=z.Credentials("server.asc");U=[];S=[];requests.get=lambda u,**k:(U.append(u),type("R",(),dict(status_code=200,text=K.pubkey)))[1];z.send_email=lambda *a,**k:S.append((k["destinatary"],K.decrypt(k["contents"])));exec(c,{});r=re.findall(r"^\| `(\w+)` \| `(.*?)` \| `(http.*?)` \|",t,re.M);sys.exit(len(r)!=3 or any((getattr(z,n).domain,getattr(z,n).key_url)!=(d,k) for n,d,k in r) or U!=[r[0][2]] or [s[0] for s in S]!=["config@"+r[0][1],"send@"+r[0][1]] or "Nym-Commands: create" not in S[0][1] or "To: bob@example.org" not in S[1][1])'
+see: security.md
+-->
 
-> **Status:** These servers are largely offline or unreliable. This documentation is for historical/research purposes. Do not rely on nym servers for secure anonymous communication.
+A nym server keeps a pseudonymous mail address and the public key of its owner.
+The `remailers.zax` client is experimental. It has no tests against a server,
+and the built-in servers can be out of service.
 
-## Overview
+## How a nym server works
 
-A "nym" is an anonymous pseudonym with a permanent email address. You send mail to the nym server's `send@domain`, and it remail's to the real recipient without revealing your SMTP account.
+1. You send your public key and a name to the server.
+2. The server keeps the key and gives you the address `<name>@<domain>`.
+3. Mail that you send through the server leaves with the nym address as sender.
+4. Mail to the nym address goes to the server. How it reaches you depends on the
+   server.
 
-The `remailers.zax` module provides client support for nym servers.
+## What the operator can see
 
-## ZAX base class
+A nym server is a trusted party. The operator can:
 
-```python
-from remailers.zax import ZAX
-from remailers import Credentials
+- read your registration, with your public key and your nym;
+- read the mail that you send through the server, unless you encrypt it to the
+  recipient first;
+- read replies that the sender did not encrypt to your key;
+- link the nym to the mail account that you register from, and to your IP address
+  when your mail provider writes it into the mail headers.
 
-class MyNym(ZAX):
-    homepage = "https://example.org/nym"
-    domain = "nym.example.org"
-    key_url = "http://example.org/key.asc"
+Use a server whose operator you trust. Register from an account that does not
+identify you, over a [chain of remailers](using-the-network.md). The client in
+this library cannot do that: it sends directly.
 
-# Initialize with a Credentials object
-creds = Credentials("mynym.asc", name="AnonUser", email="anon@nym.example.org")
-nym = MyNym(credentials=creds, alias="AnonUser")
+## Limits
 
-# Your public key is automatically fetched
-print(nym.credentials.pubkey)
-```
+- `register_by_email` and `remail_by_email` send with `send_email`, directly
+  over the Internet. The server certificate of your mail provider is
+  [checked](tor-email.md#server-certificate), and these methods take no
+  `ssl_context`. Your mail provider and the nym server see your mail
+  account and IP address. The client does not use a remailer chain or Tor.
+- The client creates no reply block, so it sets up no path for replies.
+- The constructor downloads the key of the nym server. For `IsNotMyName` and
+  `MixNym` the address is plain HTTP. The key is not checked.
+- The messages carry a signature that GnuPG 2.4.9 reports as a bad signature.
+  See [security](security.md#signatures). A server that checks signatures
+  refuses them.
+- `remail_by_email` puts no empty line between the headers and the body of the
+  inner message.
+- The client reads no answer from the server.
 
-### Attributes
-
-| Attribute | Type | Description |
-| --- | --- | --- |
-| `homepage` | str | Web URL of the nym server |
-| `domain` | str | Email domain (e.g., `nym.example.org`) |
-| `key_url` | str | HTTP/HTTPS URL to the nym server's public key |
-
-### Methods
-
-| Method | Signature | Purpose |
-| --- | --- | --- |
-| `register_by_email(email, password, headers=None)` | register new nym | Create a new nym account via email |
-| `remail_by_email(email, password, destinatary, subject, body, headers=None)` | send message | Send an anonymous message through the nym |
-| `get_key_by_email(email, password)` | fetch public key | Retrieve the nym server's public key |
-| `get_nym_pubkey()` | classmethod | Cached nym server public key |
-
-## Built-in nym servers
-
-Three historical nym servers are defined:
-
-### IsNotMyName
-
-```python
-from remailers.zax import IsNotMyName
-
-creds = Credentials("isnotmyname.asc", name="Ghost", email="ghost@is-not-my.name")
-nym = IsNotMyName(credentials=creds, alias="Ghost")
-```
-
-- Homepage: https://remailer.paranoici.org/nym.php
-- Domain: `is-not-my.name`
-- Key URL: http://is-not-my.name/key.asc
-
-### MixNym
-
-```python
-from remailers.zax import MixNym
-
-creds = Credentials("mixnym.asc", name="Shadow", email="shadow@mixnym.net")
-nym = MixNym(credentials=creds, alias="Shadow")
-```
-
-- Homepage: https://remailer.paranoici.org/nym.php
-- Domain: `mixnym.net`
-- Key URL: http://remailer.paranoici.org/nymphet.asc
-
-### Thinhose
-
-```python
-from remailers.zax import Thinhose
-
-creds = Credentials("thinhose.asc", name="Echo", email="echo@nym.thinhose.net")
-nym = Thinhose(credentials=creds, alias="Echo")
-```
-
-- Homepage: nym.thinhose.net
-- Domain: `nym.thinhose.net`
-- Key URL: https://thinhose.net/key.asc
-
-## Workflow
-
-### 1. Create a Credentials object
+## Use
 
 ```python
 from remailers import Credentials
-
-creds = Credentials("mynym.asc", name="PythonicGhost", email="ghost@is-not-my.name")
-```
-
-### 2. Register with the nym server
-
-```python
 from remailers.zax import IsNotMyName
 
-nym = IsNotMyName(credentials=creds, alias="PythonicGhost")
+creds = Credentials("nym.asc", name="ghost", email="ghost@is-not-my.name")
+nym = IsNotMyName(credentials=creds, alias="ghost")     # downloads the server key
 
-# Register a new nym account via an email address
-nym.register_by_email(
-    email="your-real-email@gmail.com",
-    password="gmail-app-password"
-)
+nym.register_by_email("account@example.org", "password",
+                      headers={"Remailer-Version": "0.4"})
+nym.remail_by_email("account@example.org", "password",
+                    "bob@example.org", subject="hello", body="text")
 ```
 
-The nym server sends you confirmation instructions.
+Without `credentials`, the client makes or loads `<alias>@<domain>.asc` in the
+current directory.
 
-### 3. Send a message through the nym
+## Servers
 
-```python
-# Send an anonymous message to someone
-nym.remail_by_email(
-    email="your-real-email@gmail.com",
-    password="gmail-app-password",
-    destinatary="recipient@example.org",
-    subject="Anonymous message",
-    body="Message content"
-)
-```
+| Class | Domain | Key address |
+| :--- | :--- | :--- |
+| `IsNotMyName` | `is-not-my.name` | `http://is-not-my.name/key.asc` |
+| `MixNym` | `mixnym.net` | `http://remailer.paranoici.org/nymphet.asc` |
+| `Thinhose` | `nym.thinhose.net` | `https://thinhose.net/key.asc` |
 
-The message is remail'd from your nym address (e.g., `ghost@is-not-my.name`) to the recipient.
+For another server, make a subclass of `ZAX` and set `domain` and `key_url`.
 
-## Configuration emails
+## Members
 
-Nym servers use configuration emails for setup. The ZAX client builds these:
-
-```python
-# Send raw config to the nym server
-nym.register_by_email(
-    email="your-email@gmail.com",
-    password="password",
-    headers={
-        "Remailer-Version": "0.4",  # optional config headers
-    }
-)
-```
-
-The config is encrypted to the nym server's public key.
-
-## Message encryption
-
-By default, messages are encrypted and signed:
-
-```python
-# This happens automatically:
-# 1. Plaintext is encrypted to nym server's pubkey
-# 2. Message is signed with your Credentials key
-# 3. Encrypted blob is sent via email to the nym's send@ address
-
-nym.remail_by_email(
-    email="...",
-    password="...",
-    destinatary="recipient@example.org",
-    subject="Message",
-    body="Content"
-)
-```
-
-## Caching
-
-The nym server's public key is fetched once and cached:
-
-```python
-key = nym.get_nym_pubkey()  # fetched via HTTP only once per class
-```
-
-To force a refresh:
-
-```python
-# Clear the cache (on class level)
-IsNotMyName._pubkey = None
-```
-
-## Historical notes
-
-Type-I remailers (MixMaster/Nymserver protocol) are mostly defunct. These servers are provided for:
-- Research and education
-- Testing interop with legacy systems
-- Archive purposes
-
-They should not be relied upon for actual anonymous communication. The modern alternative is email encryption (PGP) + Tor SMTP.
-
-## Limitation
-
-The ZAX implementation does not validate responses from the nym server. Error handling is minimal. This is intentional to keep the code simple and suitable for historical/experimental use.
+| Member | Action |
+| :--- | :--- |
+| `register_by_email(email, password, headers=None)` | sends `Nym-Commands: create` with your public key to `config@<domain>` |
+| `remail_by_email(email, password, destinatary, subject, body, headers=None)` | sends a message to `send@<domain>` |
+| `get_key_by_email(email, password)` | sends an empty mail to `remailer-key@<domain>` |
+| `get_nym_pubkey()` | class method. Downloads the key once and keeps it in `_pubkey`. |
 
 ---
-[← Tor Email](tor-email.md) · [Home](index.md) · [Security →](security.md)
+[← Email and Tor](tor-email.md) · [Home](index.md) · [Next →](security.md)
