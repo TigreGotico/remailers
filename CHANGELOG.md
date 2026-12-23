@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3a1](https://github.com/TigreGotico/remailers/tree/0.1.3a1) (2026-12-23)
+
+[Full Changelog](https://github.com/TigreGotico/remailers/compare/0.1.2a1...0.1.3a1)
+
+**Merged pull requests:**
+
+- fix: verify the certificate of the SMTP server [\#7](https://github.com/TigreGotico/remailers/pull/7) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.2a1](https://github.com/TigreGotico/remailers/tree/0.1.2a1) (2026-12-23)
 
 [Full Changelog](https://github.com/TigreGotico/remailers/compare/0.1.1a1...0.1.2a1)
