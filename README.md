@@ -15,13 +15,10 @@ and sends email directly or through a Tor SOCKS proxy.
 
 > **The library does not make you anonymous by itself.** NNTP connections have
 > no TLS and no proxy. `send_tor_email` does not use TLS. `send_email` uses TLS
-> but does not check the server certificate. Read
+> and checks the server certificate. Read
 > [security](docs/security.md) before you send real data.
 
 ## Install
-
-Python 3.9 to 3.12. On Python 3.13 and later, `import remailers` fails,
-because `PGPy` imports the removed module `imghdr`.
 
 ```bash
 uv venv -p 3.12

@@ -12,7 +12,7 @@ All steps on this page run offline.
 
 ## Install
 
-Use Python 3.9 to 3.12. On Python 3.13 and later, `import remailers` fails
+Use Python 3.11 or 3.12. On Python 3.13 and later, `import remailers` fails
 with `ModuleNotFoundError: No module named 'imghdr'`.
 
 ```bash

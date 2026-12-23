@@ -39,7 +39,8 @@ this library cannot do that: it sends directly.
 
 - `register_by_email` and `remail_by_email` send with `send_email`, directly
   over the Internet. The server certificate of your mail provider is
-  [not checked](tor-email.md#which-function-uses-tls). Your mail provider and the nym server see your mail
+  [checked](tor-email.md#server-certificate), and these methods take no
+  `ssl_context`. Your mail provider and the nym server see your mail
   account and IP address. The client does not use a remailer chain or Tor.
 - The client creates no reply block, so it sets up no path for replies.
 - The constructor downloads the key of the nym server. For `IsNotMyName` and

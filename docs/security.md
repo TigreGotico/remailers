@@ -20,7 +20,8 @@ anonymity depends on the servers, the remailers and your own conduct.
 | Your IP address on NNTP | the news server and the network |
 | NNTP traffic, login and posts | the network: there is no TLS |
 | IP address and account on `send_email` | your mail provider |
-| Login, password and mail on `send_email` | an active attacker on the network path: the server certificate is not checked |
+| Login, password and mail on `send_email` | your mail provider. TLS protects them on the way, and the [server certificate is checked](tor-email.md#server-certificate) |
+| Login, password and mail on `send_email(..., ssl=False)` | the network: there is no TLS |
 | Your nym, your account and your messages on a nym server | the operator. See [nym servers](zax-nyms.md#what-the-operator-can-see) |
 | Login, password and mail on `send_tor_email` | the Tor exit node |
 | Body of a remailer message | the exit remailer, unless you encrypt it to the recipient |

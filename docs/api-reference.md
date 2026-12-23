@@ -40,7 +40,7 @@ from remailers import (match_esub, create_esub, match_hsub, create_hsub,
 
 | Name | Signature |
 | :--- | :--- |
-| `remailers.cypherpunk.send_chain` | `(message, entry_address, user, password, host="mail.smtp2go.com", port=465, tor=False)` |
+| `remailers.cypherpunk.send_chain` | `(message, entry_address, user, password, host="mail.smtp2go.com", port=465, tor=False, ssl_context=None)` |
 | `remailers.network.fetch_keyring_blob` | `(url=KEYRING_URL, timeout=20) -> str` |
 | `remailers.network.load_keyring` | `(blob) -> {email: PGPKey}` |
 | `remailers.network.key_for` | `(remailer, keyring)`, returns `None` when there is no key |

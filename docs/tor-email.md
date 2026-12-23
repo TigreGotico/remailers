@@ -4,7 +4,7 @@
 covers: send_email, send_tor_email, TorSMTP, SocksSMTP, build_message
 source: remailers/mail.py
 generated: false
-verify: python3 -c 'import re,sys,ast,subprocess,tempfile;f="docs/tor-email.md";t=open(f).read();b=re.findall("```python\n(.*?)```(?:\n\n```text\n(.*?)```)?",t,re.S);I=lambda c:exec(compile(ast.Module([n for n in ast.parse(c).body if isinstance(n,(ast.Import,ast.ImportFrom))],[]),f,"exec"));[I(c) for c,o in b];sys.exit(not any(o for c,o in b) or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=tempfile.mkdtemp()).stdout!=o for c,o in b if o))'
+verify: python3 -c 'import re,sys,ast,subprocess,tempfile;f="docs/tor-email.md";t=open(f).read();b=re.findall("```python\n(.*?)```(?:\n\n```text\n(.*?)```)?",t,re.S);I=lambda c:exec(compile(ast.Module([n for n in ast.parse(c).body if isinstance(n,(ast.Import,ast.ImportFrom))],[]),f,"exec"));[I(c) for c,o in b];import inspect,remailers.mail as M;n=re.sub(r"\s+"," ",t);sys.exit(any(k+str(inspect.signature(getattr(M,k))).replace(chr(39),chr(34)) not in n for k in ("send_email","send_tor_email")) or not any(o for c,o in b) or any(subprocess.run([sys.executable,"-c",c],capture_output=True,text=True,cwd=tempfile.mkdtemp()).stdout!=o for c,o in b if o))'
 see: security.md
 -->
 
@@ -12,17 +12,10 @@ see: security.md
 
 | Function or class | Transport |
 | :--- | :--- |
-| `send_email(..., ssl=True)` | TLS from the start (`SMTP_SSL`), **no certificate check**, default port 465 |
+| `send_email(..., ssl=True)` | TLS from the start (`SMTP_SSL`), with a certificate check, default port 465 |
 | `send_email(..., ssl=False)` | plain SMTP, no `STARTTLS` |
 | `send_tor_email` | plain SMTP through Tor, no `STARTTLS`, default port 465 |
 | `TorSMTP`, `SocksSMTP` | plain SMTP unless you call `starttls()` |
-
-**`send_email` does not check the server certificate.** It uses the default
-`smtplib` context, which accepts every certificate and every host name. An
-active attacker on the network path can read your login, your password and the
-mail. `send_email` has no option that turns the check on. For a checked
-connection, use `smtplib.SMTP_SSL` with `context=ssl.create_default_context()`
-and send the result of [`build_message`](#build_message).
 
 `send_tor_email` sends your login, your password and the message without TLS
 from the Tor exit node to the mail server. The exit node can read them. Its
@@ -32,6 +25,28 @@ convention does not complete the connection.
 The SMTP greeting (`EHLO`) holds the host name of your computer, or its
 address. This goes through Tor to the server and identifies the computer. A
 login also identifies your account.
+
+## Server certificate
+
+`send_email` checks the server certificate before it sends the login. The
+certificate must be valid for `host`, and an authority that your system trusts
+must sign it. If not, the function raises `ssl.SSLCertVerificationError`.
+
+For a server with a self-signed certificate, pass a context that trusts that
+certificate:
+
+```python
+import ssl
+from remailers.mail import send_email
+
+send_email("account@example.org", "password", "bob@example.org",
+           "subject", "body", host="smtp.example.org",
+           ssl_context=ssl.create_default_context(cafile="server.pem"))
+```
+
+`send_chain` takes the same `ssl_context` and gives it to `send_email`. The
+argument has no effect with `ssl=False`, or with `tor=True` in `send_chain`,
+because those connections have no TLS.
 
 ## build_message
 
@@ -98,7 +113,7 @@ resolved through the proxy.
 
 ```text
 send_email(user, pswd, destinatary, subject, contents,
-           host="mail.smtp2go.com", port=465, ssl=True)
+           host="mail.smtp2go.com", port=465, ssl=True, ssl_context=None)
 send_tor_email(user, pswd, destinatary, subject, contents,
                host="mail.smtp2go.com", port=465)
 TorSMTP(host, port=25, timeout, source_address, socket_options, tor_port=9050)

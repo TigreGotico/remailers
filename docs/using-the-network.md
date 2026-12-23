@@ -133,10 +133,9 @@ send_chain(message, "entry@example.org",
            host="smtp.example.org", port=465)
 ```
 
-`send_chain` uses `SMTP_SSL`, but it
-[does not check the server certificate](tor-email.md#which-function-uses-tls): an
-active attacker on the network path can read your login and the message. Your
-mail provider learns your account, your IP address and the address of the entry
+`send_chain` uses TLS and
+[checks the server certificate](tor-email.md#server-certificate). For a server
+with a self-signed certificate, pass `ssl_context`. Your mail provider learns your account, your IP address and the address of the entry
 remailer. With `tor=True`, it uses
 `send_tor_email`, which has no TLS. Read [email and Tor](tor-email.md) first.
 
