@@ -50,7 +50,8 @@ from it, encrypt the body to the recipient key first.
 ## The layers
 
 Each remailer removes one layer. It learns only where the message came from and
-where to send it next.
+where to send it next. The exit remailer also reads the body, unless you
+encrypted it to the recipient.
 
 ```mermaid
 flowchart LR
