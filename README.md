@@ -13,6 +13,9 @@ SOCKS/Tor SMTP. Built on top of [`usenet`](https://github.com/JarbasAl/usenet).
 pip install remailers
 ```
 
+Use Python 3.11 or 3.12. On Python 3.13 and later the import fails, because the
+dependency PGPy needs the `imghdr` module, which Python 3.13 removed.
+
 ## Quickstart
 
 Generate (or load) a PGP identity:
