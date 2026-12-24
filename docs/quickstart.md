@@ -39,9 +39,10 @@ print(creds.decrypt(ciphertext))
 meet at noon
 ```
 
-`ghost.asc` holds the private key. The library does not set a passphrase, and
-the file gets the permissions that your umask gives. Restrict them yourself,
-for example with `chmod 600 ghost.asc`.
+`ghost.asc` holds the private key. The library does not set a passphrase. On
+Linux and macOS, it makes the file with mode 0600, so that other accounts cannot
+read it. For older files and for Windows, see
+[key file permissions](identities.md#key-file-permissions).
 
 ## Mark a subject
 

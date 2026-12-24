@@ -47,7 +47,29 @@ address or a revealing file name in it.
 - RSA 4096, one primary key that signs and encrypts, no subkey.
 - Cipher preferences: AES-256, Camellia-256.
 - Hash preferences: SHA-512, SHA-256.
-- No passphrase. The file is written with the default file permissions.
+- No passphrase. On Linux and macOS, the library makes the file with mode 0600:
+  only your account and the administrator can read it. See
+  [key file permissions](#key-file-permissions).
+
+## Key file permissions
+
+`Credentials` does not change the mode of a key file that it loads. A file made
+by remailers 0.1.3a1 or older, or copied from another computer, can be readable
+by other accounts. Correct its mode one time:
+
+```bash
+chmod 600 id.asc
+```
+
+If another account can already have read the key, make a new one. See
+[encryption](security.md#encryption).
+
+`export_private_key` also sets mode 0600 when it writes over a file. If it
+cannot set the mode, for example on a file of another user, it raises
+`PermissionError` and does not change the file.
+
+On Windows, mode 0600 does not limit who can read the file. Keep the key in a
+folder that only your account can open.
 
 ## Methods
 

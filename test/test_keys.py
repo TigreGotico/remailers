@@ -40,7 +40,6 @@ def test_encrypt_decrypt_round_trip(creds):
     assert creds.decrypt(ciphertext) == secret
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="remailers#12")
 @pytest.mark.parametrize("filename", ["node.asc", "node.key"])
 def test_only_the_owner_can_read_a_new_private_key(
         tmp_path, monkeypatch, filename):
@@ -58,7 +57,6 @@ def test_only_the_owner_can_read_a_new_private_key(
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="remailers#12")
 @pytest.mark.parametrize("binary", [False, True])
 def test_only_the_owner_can_read_a_private_key_in_an_existing_file(
         tmp_path, creds, binary):
@@ -81,3 +79,18 @@ def test_an_exported_key_replaces_a_longer_file(tmp_path, creds, filename):
 
     assert b"xxxx" not in path.read_bytes()
     assert Credentials(str(path)).pubkey == creds.pubkey
+
+
+def test_an_existing_file_stays_when_its_mode_cannot_be_set(
+        tmp_path, creds, monkeypatch):
+    path = tmp_path / "node.asc"
+    path.write_text("old key")
+
+    def refuse(fd, mode):
+        raise PermissionError("not the owner")
+
+    monkeypatch.setattr(os, "fchmod", refuse)
+    with pytest.raises(PermissionError):
+        export_private_key(str(path), key=creds.private_key)
+
+    assert path.read_text() == "old key"

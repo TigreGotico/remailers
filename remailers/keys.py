@@ -1,3 +1,5 @@
+import os
+
 import pgpy
 from pgpy.constants import *
 from pgpy.errors import PGPError
@@ -6,13 +8,19 @@ from os.path import isfile
 
 
 def export_private_key(path, key=None, binary=False, *args, **kwargs):
+    """Write a private key to a file that only its owner can read.
+
+    Raise if the mode cannot be set, and leave an existing file unchanged.
+    """
     key = key or create_private_key(*args, **kwargs)
-    if binary:
-        with open(path, "wb") as f:
-            f.write(bytes(key))
-    else:
-        with open(path, "w") as f:
-            f.write(str(key))
+    data = bytes(key) if binary else str(key).encode()
+    # no O_TRUNC: the old content must survive a failed fchmod
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600), "wb") as f:
+        # the os.open mode does not apply to an existing file
+        if hasattr(os, "fchmod"):  # absent on Windows before Python 3.13
+            os.fchmod(f.fileno(), 0o600)
+        f.truncate(0)
+        f.write(data)
 
 
 def create_private_key(name="MyRemailerKey", email=None, expires=None):

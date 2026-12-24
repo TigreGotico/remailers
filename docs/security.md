@@ -49,7 +49,8 @@ True
 A new key is RSA 4096 and prefers AES-256. The cipher of a message depends on
 the preferences of the recipient key. There is no forward secrecy: a stolen
 private key decrypts all older messages. The private key file has no
-passphrase.
+passphrase, so its [permissions](identities.md#key-file-permissions) are its
+only protection.
 
 To limit the loss, change your key at intervals:
 
