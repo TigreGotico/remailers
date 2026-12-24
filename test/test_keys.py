@@ -81,6 +81,43 @@ def test_an_exported_key_replaces_a_longer_file(tmp_path, creds, filename):
     assert Credentials(str(path)).pubkey == creds.pubkey
 
 
+def test_a_new_key_file_works_when_modes_cannot_be_set(
+        tmp_path, creds, monkeypatch):
+    path = tmp_path / "node.asc"
+
+    def refuse(fd, mode):
+        raise PermissionError("the drive has no file modes")
+
+    monkeypatch.setattr(os, "fchmod", refuse, raising=False)
+    export_private_key(str(path), key=creds.private_key)
+
+    assert Credentials(str(path)).pubkey == creds.pubkey
+
+
+@pytest.mark.parametrize("binary", [False, True])
+def test_an_export_to_a_pipe_keeps_the_mode_of_the_pipe(
+        tmp_path, creds, binary):
+    path = tmp_path / "pipe"
+    os.mkfifo(path)
+    path.chmod(0o644)
+    reader = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        export_private_key(str(path), key=creds.private_key, binary=binary)
+        key_blob = os.read(reader, 65536)
+    finally:
+        os.close(reader)
+
+    assert str(Credentials.import_key(key_blob).pubkey) == creds.pubkey
+    assert stat.S_IMODE(path.stat().st_mode) == 0o644
+
+
+def test_an_empty_path_makes_a_key_without_a_file(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    assert "BEGIN PGP PUBLIC KEY BLOCK" in Credentials("", name="x").pubkey
+    assert os.listdir(tmp_path) == []
+
+
 def test_an_existing_file_stays_when_its_mode_cannot_be_set(
         tmp_path, creds, monkeypatch):
     path = tmp_path / "node.asc"

@@ -1,4 +1,5 @@
 import os
+import stat
 
 import pgpy
 from pgpy.constants import *
@@ -10,16 +11,27 @@ from os.path import isfile
 def export_private_key(path, key=None, binary=False, *args, **kwargs):
     """Write a private key to a file that only its owner can read.
 
-    Raise if the mode cannot be set, and leave an existing file unchanged.
+    An existing file gets mode 0600 before the key goes in. If the system
+    refuses, PermissionError is raised and the file does not change. A drive
+    without file modes, such as FAT, can ignore the mode without an error.
+    A pipe or a device keeps its mode.
     """
     key = key or create_private_key(*args, **kwargs)
     data = bytes(key) if binary else str(key).encode()
-    # no O_TRUNC: the old content must survive a failed fchmod
-    with open(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600), "wb") as f:
-        # the os.open mode does not apply to an existing file
-        if hasattr(os, "fchmod"):  # absent on Windows before Python 3.13
-            os.fchmod(f.fileno(), 0o600)
-        f.truncate(0)
+    flags = os.O_WRONLY | os.O_CREAT
+    try:
+        fd = os.open(path, flags | os.O_EXCL, 0o600)
+        is_old_file = False
+    except FileExistsError:
+        # no O_TRUNC: the old content must survive a failed fchmod
+        fd = os.open(path, flags, 0o600)
+        is_old_file = stat.S_ISREG(os.fstat(fd).st_mode)
+    with open(fd, "wb") as f:
+        if is_old_file:
+            # the os.open mode does not apply to an existing file
+            if hasattr(os, "fchmod"):  # absent on Windows before Python 3.13
+                os.fchmod(fd, 0o600)
+            f.truncate(0)
         f.write(data)
 
 
