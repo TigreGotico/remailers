@@ -55,13 +55,14 @@ A person who can read the key file can read your messages and sign as you. If
 another person can have read it, [replace the key](security.md#replace-a-key).
 
 FAT and exFAT drives, for example most USB sticks, do not limit who reads a
-file, and you get no error. Keep the key on the disk of the computer. A person
-who takes a drive can read a key on it.
+file, and you get no error. On Linux, an NTFS drive or a network (SMB) drive can
+do the same. Keep the key on the disk of the computer. A person who takes a
+drive can read a key on it.
 
 ### Linux and macOS
 
-A new key file has mode 0600: only your account and the administrator can read
-it.
+On a drive that keeps file modes, a new key file has mode 0600: only your account
+and the administrator can read it.
 
 A file made by remailers 0.1.3a1 or older can be open to other accounts, and
 `Credentials` does not change the mode of a file that it loads. Check your file:

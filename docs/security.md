@@ -66,16 +66,17 @@ person can have read the file.
    uv pip show remailers
    ```
 
-2. Make a key in Python, with a file name that does not exist. With the old file
-   name, the library loads the old key. The example after these steps does this.
+2. Make a key in Python, with a file name that does not exist, as in the example
+   after these steps. With the old file name, the library loads the old key.
    Then [check the permissions](identities.md#key-file-permissions) of the new
    file.
 3. Give the public key, which the example prints, to your contacts. Tell them to
    stop using the old key. Never send the key file: it holds the private key.
 4. Use the new file name in your programs, and restart them. If a program uses the name of a
    deleted file, the library makes one more key and gives no error.
-5. [Decrypt](quickstart.md#make-an-identity-encrypt-and-decrypt) the messages
-   that the old key protects.
+5. Decrypt the old messages with the old key file, as in the last example. Save
+   the text that you want to keep. After step 6, you cannot decrypt these
+   messages.
 6. Delete the old private key and its copies, also on USB sticks and in backups.
 
 Example for step 2:
@@ -85,6 +86,18 @@ from remailers import Credentials
 
 creds = Credentials("ghost2.asc", name="ghost")
 print(creds.pubkey)
+```
+
+Example for step 5. It prints the text of one encrypted message, `message.asc`.
+`ghost.asc` is the path of the old key file. If the folder has no file with that
+name, the library makes a new key, which cannot decrypt the message:
+
+```python
+from remailers import Credentials
+
+old = Credentials("ghost.asc")
+with open("message.asc") as f:
+    print(old.decrypt(f.read()))
 ```
 
 After step 6, a person who takes your computer cannot decrypt messages that were
