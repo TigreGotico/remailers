@@ -1,9 +1,10 @@
 """Offline tests for PGP key handling (one keygen per module — RSA-4096)."""
 import os
+import stat
 
 import pytest
 
-from remailers.keys import Credentials
+from remailers.keys import Credentials, export_private_key
 
 
 @pytest.fixture(scope="module")
@@ -37,3 +38,46 @@ def test_encrypt_decrypt_round_trip(creds):
     ciphertext = creds.encrypt(secret)
     assert "BEGIN PGP MESSAGE" in ciphertext
     assert creds.decrypt(ciphertext) == secret
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="remailers#12")
+@pytest.mark.parametrize("filename", ["node.asc", "node.key"])
+def test_only_the_owner_can_read_a_new_private_key(
+        tmp_path, monkeypatch, filename):
+    # without chmod, the file keeps the mode that it was created with
+    monkeypatch.setattr(os, "chmod", lambda *args, **kwargs: None)
+    monkeypatch.setattr(os, "fchmod", lambda *args: None, raising=False)
+    path = tmp_path / filename
+    previous = os.umask(0o022)
+    try:
+        created = Credentials(str(path))
+    finally:
+        os.umask(previous)
+
+    assert Credentials(str(path)).pubkey == created.pubkey
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="remailers#12")
+@pytest.mark.parametrize("binary", [False, True])
+def test_only_the_owner_can_read_a_private_key_in_an_existing_file(
+        tmp_path, creds, binary):
+    path = tmp_path / "node"
+    path.write_text("old key")
+    path.chmod(0o644)
+
+    export_private_key(str(path), key=creds.private_key, binary=binary)
+
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+@pytest.mark.parametrize("filename", ["node.asc", "node.key"])
+def test_an_exported_key_replaces_a_longer_file(tmp_path, creds, filename):
+    path = tmp_path / filename
+    path.write_bytes(b"x" * 100000)
+
+    export_private_key(str(path), key=creds.private_key,
+                       binary=filename == "node.key")
+
+    assert b"xxxx" not in path.read_bytes()
+    assert Credentials(str(path)).pubkey == creds.pubkey
