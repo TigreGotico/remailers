@@ -35,7 +35,7 @@ True
 | Argument | Use |
 | :--- | :--- |
 | `path` | Key file. `.asc` and `.txt` are ASCII-armored. Other names are binary. |
-| `name` | User ID of a new key. The default is the file name up to the first dot. |
+| `name` | User ID of a new key. The default is the file name up to the first dot. On Windows, always set it: for a path with backslashes, the default includes the folders. |
 | `email` | Optional e-mail address in the user ID. |
 | `expires` | Accepted, but it has no effect: the new key does not expire. |
 
@@ -47,29 +47,43 @@ address or a revealing file name in it.
 - RSA 4096, one primary key that signs and encrypts, no subkey.
 - Cipher preferences: AES-256, Camellia-256.
 - Hash preferences: SHA-512, SHA-256.
-- No passphrase. On Linux and macOS, the library makes the file with mode 0600:
-  only your account and the administrator can read it. See
-  [key file permissions](#key-file-permissions).
+- No passphrase. See [key file permissions](#key-file-permissions).
 
 ## Key file permissions
 
-`Credentials` does not change the mode of a key file that it loads. A file made
-by remailers 0.1.3a1 or older, or copied from another computer, can be readable
-by other accounts. Correct its mode one time:
+A person who can read the key file can read your messages and sign as you.
+
+### Linux and macOS
+
+A new key file has mode 0600: only your account and the administrator can read
+it. A file made by remailers 0.1.3a1 or older can be open to other accounts, and
+`Credentials` does not change the mode of a file that it loads. Check your file:
+
+```bash
+ls -l id.asc
+```
+
+The line must start with `-rw-------`. With other letters after `-rw`, as in
+`-rw-r--r--`, other accounts can read the file. Close it:
 
 ```bash
 chmod 600 id.asc
 ```
 
-If another account can already have read the key, make a new one. See
-[encryption](security.md#encryption).
+`chmod` does not undo an earlier read. If other people use the computer,
+[replace the key](security.md#replace-a-key).
 
-`export_private_key` also sets mode 0600 when it writes over a file. If it
-cannot set the mode, for example on a file of another user, it raises
-`PermissionError` and does not change the file.
+### Windows
 
-On Windows, mode 0600 does not limit who can read the file. Keep the key in a
-folder that only your account can open.
+Mode 0600 has no effect on Windows: the folder decides who can read the file.
+Keep the key in a folder that only your account can open.
+
+### Write over a file
+
+`Credentials` never writes over a file. `export_private_key` does, and sets mode
+0600 first. If it cannot set the mode, for example on a file of another user, it
+raises `PermissionError` and does not change the file. It writes ASCII armor
+unless you set `binary=True`, whatever the file name is.
 
 ## Methods
 

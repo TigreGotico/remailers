@@ -49,17 +49,26 @@ True
 A new key is RSA 4096 and prefers AES-256. The cipher of a message depends on
 the preferences of the recipient key. There is no forward secrecy: a stolen
 private key decrypts all older messages. The private key file has no
-passphrase, so its [permissions](identities.md#key-file-permissions) are its
-only protection.
+passphrase, so only its
+[permissions](identities.md#key-file-permissions) protect it.
 
-To limit the loss, change your key at intervals:
+### Replace a key
 
-1. Make a new `Credentials` file and give the public key to your contacts.
-2. Read the messages that the old key protects.
-3. Delete the old private key and its copies.
+Change your key at intervals, to limit the loss. Change it immediately if another
+person can have read the file.
 
-After step 3, a person who takes your computer cannot decrypt messages that were
-recorded for the old key. The library does not change or delete keys.
+1. Upgrade to a release after 0.1.3a1. Older releases can make a key file that
+   other accounts can read.
+2. Make a key with a file name that does not exist, for example
+   `Credentials("ghost2.asc", name="ghost")`. With the old file name, the library
+   loads the old key.
+3. Give the public key to your contacts, and tell them to stop using the old key.
+4. Read the messages that the old key protects.
+5. Delete the old private key and its copies.
+
+After step 5, a person who takes your computer cannot decrypt messages that were
+recorded for the old key. A person who copied the old key before can decrypt
+them. The library does not change or delete keys.
 
 ## Signatures
 

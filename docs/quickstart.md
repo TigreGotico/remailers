@@ -40,8 +40,8 @@ meet at noon
 ```
 
 `ghost.asc` holds the private key. The library does not set a passphrase. On
-Linux and macOS, it makes the file with mode 0600, so that other accounts cannot
-read it. For older files and for Windows, see
+Linux and macOS, only your account can read a new file. For Windows, and for
+files made by remailers 0.1.3a1 or older, see
 [key file permissions](identities.md#key-file-permissions).
 
 ## Mark a subject
