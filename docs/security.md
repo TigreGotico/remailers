@@ -57,18 +57,39 @@ passphrase, so only its
 Change your key at intervals, to limit the loss. Change it immediately if another
 person can have read the file.
 
-1. Upgrade to a release after 0.1.3a1. Older releases can make a key file that
-   other accounts can read.
-2. Make a key with a file name that does not exist, for example
-   `Credentials("ghost2.asc", name="ghost")`. With the old file name, the library
-   loads the old key.
-3. Give the public key to your contacts, and tell them to stop using the old key.
-4. Read the messages that the old key protects.
-5. Delete the old private key and its copies.
+1. Upgrade to a release after 0.1.3a1, in the environment of each program that
+   uses the key. Older releases can make a key file that other accounts can read.
+   The second command shows the version:
 
-After step 5, a person who takes your computer cannot decrypt messages that were
+   ```bash
+   uv pip install -U --prerelease=allow remailers
+   uv pip show remailers
+   ```
+
+2. Make a key in Python, with a file name that does not exist. With the old file
+   name, the library loads the old key. The example after these steps does this.
+   Then [check the permissions](identities.md#key-file-permissions) of the new
+   file.
+3. Give the public key, which the example prints, to your contacts. Tell them to
+   stop using the old key. Never send the key file: it holds the private key.
+4. Use the new file name in your programs, and restart them. If a program uses the name of a
+   deleted file, the library makes one more key and gives no error.
+5. [Decrypt](quickstart.md#make-an-identity-encrypt-and-decrypt) the messages
+   that the old key protects.
+6. Delete the old private key and its copies, also on USB sticks and in backups.
+
+Example for step 2:
+
+```python
+from remailers import Credentials
+
+creds = Credentials("ghost2.asc", name="ghost")
+print(creds.pubkey)
+```
+
+After step 6, a person who takes your computer cannot decrypt messages that were
 recorded for the old key. A person who copied the old key before can decrypt
-them. The library does not change or delete keys.
+them. The library does not replace or delete keys automatically.
 
 ## Signatures
 

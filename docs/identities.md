@@ -51,39 +51,59 @@ address or a revealing file name in it.
 
 ## Key file permissions
 
-A person who can read the key file can read your messages and sign as you.
+A person who can read the key file can read your messages and sign as you. If
+another person can have read it, [replace the key](security.md#replace-a-key).
+
+FAT and exFAT drives, for example most USB sticks, do not limit who reads a
+file, and you get no error. Keep the key on the disk of the computer. A person
+who takes a drive can read a key on it.
 
 ### Linux and macOS
 
 A new key file has mode 0600: only your account and the administrator can read
-it. A file made by remailers 0.1.3a1 or older can be open to other accounts, and
+it.
+
+A file made by remailers 0.1.3a1 or older can be open to other accounts, and
 `Credentials` does not change the mode of a file that it loads. Check your file:
 
 ```bash
 ls -l id.asc
 ```
 
-The line must start with `-rw-------`. With other letters after `-rw`, as in
-`-rw-r--r--`, other accounts can read the file. Close it:
+The line must start with `-rw-------`. The last six of these ten characters are
+the rights of other accounts. If one of the six is a letter, as in `-rw-r--r--`,
+close the file:
 
 ```bash
 chmod 600 id.asc
 ```
+
+Run `ls -l` again. If the line did not change, another account owns the file, or
+the drive has no file modes.
 
 `chmod` does not undo an earlier read. If other people use the computer,
 [replace the key](security.md#replace-a-key).
 
 ### Windows
 
-Mode 0600 has no effect on Windows: the folder decides who can read the file.
-Keep the key in a folder that only your account can open.
+The library cannot limit who reads the file on Windows: the folder decides.
+Keep the key in a folder that only your account can open, for example in your
+user folder, `C:\Users\<your name>`.
 
 ### Write over a file
 
-`Credentials` never writes over a file. `export_private_key` does, and sets mode
-0600 first. If it cannot set the mode, for example on a file of another user, it
-raises `PermissionError` and does not change the file. It writes ASCII armor
-unless you set `binary=True`, whatever the file name is.
+`Credentials` loads an existing file and does not write to it.
+`export_private_key(path, key=None, binary=False)` replaces the content, and the
+old key is lost. `key` is a `pgpy.PGPKey`, for example `creds.private_key`.
+Without `key`, the function makes a new key.
+
+The function writes ASCII armor unless you set `binary=True`. Do not set it for
+an `.asc` or `.txt` file, because `Credentials` cannot load the result.
+
+On Linux and macOS, it sets mode 0600 before it writes. If the system refuses,
+for example for a file of another user or a read-only file, it raises
+`PermissionError` and does not change the file. A pipe or a device keeps its
+mode.
 
 ## Methods
 
