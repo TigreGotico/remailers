@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.4a1](https://github.com/TigreGotico/remailers/tree/0.1.4a1) (2026-12-28)
+
+[Full Changelog](https://github.com/TigreGotico/remailers/compare/0.1.3a1...0.1.4a1)
+
+**Merged pull requests:**
+
+- fix: write private key files with mode 0600 [\#13](https://github.com/TigreGotico/remailers/pull/13) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+- docs: README, docs index, navigation and agent hints [\#6](https://github.com/TigreGotico/remailers/pull/6) ([openvoiceos-bot](https://github.com/openvoiceos-bot))
+
 ## [0.1.3a1](https://github.com/TigreGotico/remailers/tree/0.1.3a1) (2026-12-23)
 
 [Full Changelog](https://github.com/TigreGotico/remailers/compare/0.1.2a1...0.1.3a1)
