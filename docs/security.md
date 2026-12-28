@@ -49,16 +49,60 @@ True
 A new key is RSA 4096 and prefers AES-256. The cipher of a message depends on
 the preferences of the recipient key. There is no forward secrecy: a stolen
 private key decrypts all older messages. The private key file has no
-passphrase.
+passphrase, so only its
+[permissions](identities.md#key-file-permissions) protect it.
 
-To limit the loss, change your key at intervals:
+### Replace a key
 
-1. Make a new `Credentials` file and give the public key to your contacts.
-2. Read the messages that the old key protects.
-3. Delete the old private key and its copies.
+Change your key at intervals, to limit the loss. Change it immediately if another
+person can have read the file.
 
-After step 3, a person who takes your computer cannot decrypt messages that were
-recorded for the old key. The library does not change or delete keys.
+1. Upgrade to a release after 0.1.3a1, in the environment of each program that
+   uses the key. Older releases can make a key file that other accounts can read.
+   The second command shows the version:
+
+   ```bash
+   uv pip install -U --prerelease=allow remailers
+   uv pip show remailers
+   ```
+
+2. Make a key in Python, with a file name that does not exist, as in the example
+   after these steps. With the old file name, the library loads the old key.
+   Then [check the permissions](identities.md#key-file-permissions) of the new
+   file.
+3. Give the public key, which the example prints, to your contacts. Tell them to
+   stop using the old key. Never send the key file: it holds the private key.
+4. Use the new file name in your programs, and restart them. If a program uses the name of a
+   deleted file, the library makes one more key and gives no error.
+5. Decrypt the old messages with the old key file, as in the last example. Save
+   the text that you want to keep. After step 6, you cannot decrypt these
+   messages.
+6. Delete the old private key and its copies, also on USB sticks and in backups.
+
+Example for step 2:
+
+```python
+from remailers import Credentials
+
+creds = Credentials("ghost2.asc", name="ghost")
+print(creds.pubkey)
+```
+
+Example for step 5. It prints the text of one encrypted message, `message.asc`.
+`ghost.asc` is the path of the old key file. If the folder has no file with that
+name, the library makes a new key, which cannot decrypt the message:
+
+```python
+from remailers import Credentials
+
+old = Credentials("ghost.asc")
+with open("message.asc") as f:
+    print(old.decrypt(f.read()))
+```
+
+After step 6, a person who takes your computer cannot decrypt messages that were
+recorded for the old key. A person who copied the old key before can decrypt
+them. The library does not replace or delete keys automatically.
 
 ## Signatures
 
