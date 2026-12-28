@@ -1,3 +1,6 @@
+import os
+import stat
+
 import pgpy
 from pgpy.constants import *
 from pgpy.errors import PGPError
@@ -6,13 +9,30 @@ from os.path import isfile
 
 
 def export_private_key(path, key=None, binary=False, *args, **kwargs):
+    """Write a private key to a file that only its owner can read.
+
+    An existing file gets mode 0600 before the key goes in. If the system
+    refuses, PermissionError is raised and the file does not change. A drive
+    without file modes, such as FAT, can ignore the mode without an error.
+    A pipe or a device keeps its mode.
+    """
     key = key or create_private_key(*args, **kwargs)
-    if binary:
-        with open(path, "wb") as f:
-            f.write(bytes(key))
-    else:
-        with open(path, "w") as f:
-            f.write(str(key))
+    data = bytes(key) if binary else str(key).encode()
+    flags = os.O_WRONLY | os.O_CREAT
+    try:
+        fd = os.open(path, flags | os.O_EXCL, 0o600)
+        is_old_file = False
+    except FileExistsError:
+        # no O_TRUNC: the old content must survive a failed fchmod
+        fd = os.open(path, flags, 0o600)
+        is_old_file = stat.S_ISREG(os.fstat(fd).st_mode)
+    with open(fd, "wb") as f:
+        if is_old_file:
+            # the os.open mode does not apply to an existing file
+            if hasattr(os, "fchmod"):  # absent on Windows before Python 3.13
+                os.fchmod(fd, 0o600)
+            f.truncate(0)
+        f.write(data)
 
 
 def create_private_key(name="MyRemailerKey", email=None, expires=None):
@@ -67,7 +87,7 @@ class Credentials:
                                                   email=email,
                                                   expires=expires)
             if path:
-                export_private_key(path, binary)
+                export_private_key(path, key=self.private_key, binary=binary)
 
     def load_private(self, path, binary=False):
         if binary:
@@ -90,7 +110,11 @@ class Credentials:
 
     def decrypt(self, encrypted_message):
         message = pgpy.PGPMessage.from_blob(encrypted_message)
-        return self.private_key.decrypt(message).message
+        plaintext = self.private_key.decrypt(message).message
+        # gpg/remailer messages use binary literal packets -> bytes; normalize
+        if isinstance(plaintext, (bytes, bytearray)):
+            plaintext = plaintext.decode("utf-8", "replace")
+        return plaintext
 
     def encrypt(self, txt, key=None):
         key = key or self.pubkey
