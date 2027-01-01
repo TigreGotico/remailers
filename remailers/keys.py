@@ -5,7 +5,6 @@ import pgpy
 from pgpy.constants import *
 from pgpy.errors import PGPError
 from datetime import datetime, timedelta
-from os.path import isfile
 
 
 def export_private_key(path, key=None, binary=False, *args, **kwargs):
@@ -16,7 +15,10 @@ def export_private_key(path, key=None, binary=False, *args, **kwargs):
     without file modes, such as FAT, can ignore the mode without an error.
     A pipe or a device keeps its mode.
     """
-    key = key or create_private_key(*args, **kwargs)
+    if key is None:
+        key = create_private_key(*args, **kwargs)
+    if not isinstance(key, pgpy.PGPKey):
+        raise TypeError("key must be a pgpy.PGPKey")
     data = bytes(key) if binary else str(key).encode()
     flags = os.O_WRONLY | os.O_CREAT
     try:
@@ -79,10 +81,10 @@ class Credentials:
             binary = False
         else:
             binary = True
-        if isfile(path):
+        if os.path.exists(path):
             self.load_private(path, binary=binary)
         else:
-            name = name or path.split("/")[-1].split(".")[0]
+            name = name or os.path.basename(path).split(".")[0]
             self.private_key = create_private_key(name=name,
                                                   email=email,
                                                   expires=expires)

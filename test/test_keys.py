@@ -134,8 +134,6 @@ def test_an_existing_file_stays_when_its_mode_cannot_be_set(
     assert path.read_text() == "old key"
 
 
-@pytest.mark.xfail(strict=True, raises=pytest.fail.Exception,
-                   reason="remailers#15")
 def test_an_export_refuses_an_object_that_is_not_a_key(tmp_path):
     path = tmp_path / "node.asc"
     creds = Credentials(str(path))
@@ -147,7 +145,6 @@ def test_an_export_refuses_an_object_that_is_not_a_key(tmp_path):
     assert path.read_bytes() == before
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="remailers#14")
 def test_the_default_user_id_has_no_folder_of_a_windows_path(
         tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
@@ -160,7 +157,6 @@ def test_the_default_user_id_has_no_folder_of_a_windows_path(
     assert creds.private_key.userids[0].name == "id"
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="remailers#16")
 def test_a_pipe_with_a_key_does_not_give_another_key():
     creds = Credentials("", name="ghost")
     read_end, write_end = os.pipe()
