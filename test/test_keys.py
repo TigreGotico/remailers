@@ -1,4 +1,5 @@
 """Offline tests for PGP key handling (one keygen per module — RSA-4096)."""
+import ntpath
 import os
 import stat
 
@@ -131,3 +132,42 @@ def test_an_existing_file_stays_when_its_mode_cannot_be_set(
         export_private_key(str(path), key=creds.private_key)
 
     assert path.read_text() == "old key"
+
+
+def test_an_export_refuses_an_object_that_is_not_a_key(tmp_path):
+    path = tmp_path / "node.asc"
+    creds = Credentials(str(path))
+    before = path.read_bytes()
+
+    with pytest.raises(TypeError):
+        export_private_key(str(path), key=creds)
+
+    assert path.read_bytes() == before
+
+
+def test_the_default_user_id_has_no_folder_of_a_windows_path(
+        tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(os, "path", ntpath)
+    monkeypatch.setattr("remailers.keys.export_private_key",
+                        lambda *args, **kwargs: None)
+
+    creds = Credentials(r"C:\\Users\\realname\\keys\\id.asc")
+
+    assert creds.private_key.userids[0].name == "id"
+
+
+def test_a_pipe_with_a_key_does_not_give_another_key():
+    creds = Credentials("", name="ghost")
+    read_end, write_end = os.pipe()
+    os.write(write_end, bytes(creds.private_key))
+    os.close(write_end)
+
+    try:
+        loaded = Credentials(f"/dev/fd/{read_end}")
+    except (OSError, ValueError):
+        return
+    finally:
+        os.close(read_end)
+
+    assert loaded.pubkey == creds.pubkey

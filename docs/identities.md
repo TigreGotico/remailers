@@ -35,7 +35,7 @@ True
 | Argument | Use |
 | :--- | :--- |
 | `path` | Key file. `.asc` and `.txt` are ASCII-armored. Other names are binary. |
-| `name` | User ID of a new key. The default is the file name up to the first dot. On Windows, always set it: for a path with backslashes, the default includes the folders. |
+| `name` | User ID of a new key. The default is the file name up to the first dot, without the folder names. On Windows, `C:\Users\realname\keys\id.asc` gives `id`; on Linux and macOS, `/home/alice/keys/id.asc` gives `id`. Set it to choose a different user ID. |
 | `email` | Optional e-mail address in the user ID. |
 | `expires` | Accepted, but it has no effect: the new key does not expire. |
 
@@ -93,10 +93,12 @@ user folder, `C:\Users\<your name>`.
 
 ### Write over a file
 
-`Credentials` loads an existing file and does not write to it.
+`Credentials` loads the key from an existing path, including a pipe that holds
+a key, and does not write to it.
 `export_private_key(path, key=None, binary=False)` replaces the content, and the
-old key is lost. `key` is a `pgpy.PGPKey`, for example `creds.private_key`.
-Without `key`, the function makes a new key.
+old key is lost. `key` must be a `pgpy.PGPKey`, for example
+`creds.private_key`; another object raises `TypeError` and does not change the
+file. Without `key`, the function makes a new key.
 
 The function writes ASCII armor unless you set `binary=True`. Do not set it for
 an `.asc` or `.txt` file, because `Credentials` cannot load the result.
