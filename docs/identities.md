@@ -35,7 +35,7 @@ True
 | Argument | Use |
 | :--- | :--- |
 | `path` | Key file. `.asc` and `.txt` are ASCII-armored. Other names are binary. |
-| `name` | User ID of a new key. The default is the file name up to the first dot, without the folder names. Set it to choose a different user ID. |
+| `name` | User ID of a new key. The default is the file name up to the first dot, without the folder names. For example, `/home/alice/keys/id.asc` and `C:\Users\realname\keys\id.asc` both give `id`. Set it to choose a different user ID. |
 | `email` | Optional e-mail address in the user ID. |
 | `expires` | Accepted, but it has no effect: the new key does not expire. |
 
