@@ -97,8 +97,8 @@ user folder, `C:\Users\<your name>`.
 a key, and does not write to it.
 `export_private_key(path, key=None, binary=False)` replaces the content, and the
 old key is lost. `key` must be a `pgpy.PGPKey`, for example
-`creds.private_key`; another object raises `TypeError` before the file changes.
-Without `key`, the function makes a new key.
+`creds.private_key`; another object raises `TypeError` and does not change the
+file. Without `key`, the function makes a new key.
 
 The function writes ASCII armor unless you set `binary=True`. Do not set it for
 an `.asc` or `.txt` file, because `Credentials` cannot load the result.
